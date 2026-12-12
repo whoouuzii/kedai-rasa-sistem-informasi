@@ -46,6 +46,9 @@ kedai_rasa_bi/
 ├── requirements.txt        # Daftar dependensi Python
 ├── .gitignore              # Pengecualian file lokal untuk Git
 ├── README.md               # Dokumentasi proyek
+├── database/
+│   ├── db_kedai_rasa_oltp.sql  # Skema & data awal database transaksional (OLTP)
+│   └── db_kedai_rasa_dw.sql    # Skema bintang (Star Schema) Data Warehouse
 ├── static/
 │   └── img/                # Aset gambar produk katalog
 └── templates/
@@ -56,7 +59,6 @@ kedai_rasa_bi/
     ├── riwayat.html        # Halaman riwayat & pelacakan pesanan pelanggan
     ├── admin.html          # Panel admin terpadu (Pesanan, Batch PO, Produk)
     └── dashboard.html      # Dashboard BI & Data Warehouse (OLAP)
-
 ```
 
 ## Cara Instalasi & Menjalankan Aplikasi
@@ -76,7 +78,10 @@ kedai_rasa_bi/
 3. **Konfigurasi Database MySQL**
    * Jalankan layanan **MySQL** (via XAMPP atau Laragon).
    * Buka **phpMyAdmin** dan buat dua database kosong: `db_kedai_rasa_oltp` dan `db_kedai_rasa_dw`.
-   * Import file `.sql` struktur tabel ke masing-masing database, lalu pastikan kredensial koneksi di `app.py` dan `etl.py` sesuai dengan MySQL lokal:
+   * Import masing-masing file dari folder `database/`:
+     * Import `database/db_kedai_rasa_oltp.sql` ke database `db_kedai_rasa_oltp`.
+     * Import `database/db_kedai_rasa_dw.sql` ke database `db_kedai_rasa_dw`.
+   * Pastikan kredensial koneksi di `app.py` dan `etl.py` sesuai dengan MySQL lokal:
      ```python
      engine_oltp = create_engine("mysql+mysqlconnector://root:@localhost/db_kedai_rasa_oltp")
      engine_dw = create_engine("mysql+mysqlconnector://root:@localhost/db_kedai_rasa_dw")
