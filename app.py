@@ -19,8 +19,14 @@ UPLOAD_FOLDER = os.path.join(app.root_path, "static", "img")
 os.makedirs(UPLOAD_FOLDER, exist_ok=True)
 ALLOWED_EXTENSIONS = {"png", "jpg", "jpeg", "webp", "gif"}
 
-engine_oltp = create_engine("mysql+mysqlconnector://root:@localhost/db_kedai_rasa_oltp")
-engine_dw = create_engine("mysql+mysqlconnector://root:@localhost/db_kedai_rasa_dw")
+DB_USER = os.getenv("DB_USER", "root")
+DB_PASS = os.getenv("DB_PASS", "")
+DB_HOST = os.getenv("DB_HOST", "localhost")
+DB_OLTP = os.getenv("DB_OLTP", "db_kedai_rasa_oltp")
+DB_DW   = os.getenv("DB_DW", "db_kedai_rasa_dw")
+
+engine_oltp = create_engine(f"mysql+mysqlconnector://{DB_USER}:{DB_PASS}@{DB_HOST}/{DB_OLTP}")
+engine_dw   = create_engine(f"mysql+mysqlconnector://{DB_USER}:{DB_PASS}@{DB_HOST}/{DB_DW}")
 
 
 def allowed_file(filename):
