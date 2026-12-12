@@ -1,0 +1,618 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kedai Rasa - Pre-Order Kopi & Snack</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body { background-color: #FAF6F0; color: #2C211B; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        .navbar-custom { background-color: #FAF6F0; border-bottom: 1px solid #EAE0D5; padding: 12px 0; }
+        .logo-box { width: 40px; height: 40px; background-color: #36281E; color: #fff; font-weight: bold; font-size: 19px; border-radius: 8px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+        .status-pill { background-color: #EDE4DA; color: #5C493E; font-size: 12.5px; padding: 5px 14px; border-radius: 20px; border: 1px solid #DFD3C6; white-space: nowrap; }
+        .status-pill-admin { max-width: 250px; overflow: hidden; display: inline-flex; align-items: center; font-size: 12px; padding: 5px 12px; }
+        .marquee-wrap { overflow: hidden; white-space: nowrap; display: inline-block; width: 215px; }
+        .marquee-text { display: inline-block; padding-left: 100%; animation: jalanTeks 11s linear infinite; }
+        @keyframes jalanTeks {
+            0% { transform: translateX(0); }
+            100% { transform: translateX(-100%); }
+        }
+        .dot-live { height: 8px; width: 8px; background-color: #4CAF50; border-radius: 50%; display: inline-block; margin-right: 6px; flex-shrink: 0; }
+        .btn-brown { background-color: #36281E; color: #fff; border-radius: 8px; border: none; }
+        .btn-brown:hover { background-color: #4E3B2D; color: #fff; }
+        .btn-tan { background-color: #C4B4A7; color: #fff; border-radius: 8px; border: none; }
+        .btn-tan:hover, .btn-filter.active { background-color: #36281E !important; color: #fff !important; }
+        .hero-section { background-color: #36281E; color: #F5EFEA; padding: 65px 0; }
+        .hero-title { color: #D9E052; font-weight: 800; font-size: 3rem; line-height: 1.1; }
+        .hero-subtitle { font-family: Georgia, serif; font-size: 2rem; color: #EAE0D5; margin-bottom: 16px; }
+        .menu-card { background-color: #FFFFFF; border-radius: 14px; border: 1px solid #EFE7DE; overflow: hidden; transition: transform 0.2s; height: 100%; }
+        .menu-card:hover { transform: translateY(-4px); box-shadow: 0 8px 20px rgba(54, 40, 30, 0.08); }
+        .menu-img-wrap { position: relative; height: 210px; background-color: #EAE0D5; cursor: pointer; }
+        .menu-img-wrap img { width: 100%; height: 100%; object-fit: cover; }
+        .badge-bestseller { position: absolute; top: 12px; left: 12px; background-color: #36281E; color: #fff; font-size: 11px; padding: 4px 10px; border-radius: 12px; }
+        .footer-custom { background-color: #36281E; color: #EAE0D5; padding: 22px 0; margin-top: 60px; font-size: 14px; }
+        .offcanvas-header-custom { background-color: #36281E; color: #fff; }
+    </style>
+</head>
+<body data-po-buka="{{ 'true' if po_buka else 'false' }}"
+      data-batch-id="{{ batch.id_batch if batch else 0 }}"
+      data-sisa-slot="{{ sisa_slot }}"
+      data-user-id="{{ session.get('user_id', 'guest') }}">
+
+<!-- NAVBAR (SATU BARIS RAPI) -->
+<nav class="navbar-custom sticky-top">
+    <div class="container d-flex justify-content-between align-items-center flex-nowrap gap-2">
+        <div class="d-flex align-items-center gap-2 flex-shrink-0">
+            <div class="logo-box">K</div>
+            <div class="lh-1">
+                <div class="fw-bold fs-6">Kedai Rasa</div>
+                <small class="text-muted" style="font-size: 11px;">Kopi & Snack</small>
+            </div>
+        </div>
+
+        {% if tampilkan_po %}
+            {% if session.get('role') == 'admin' %}
+            <div class="status-pill status-pill-admin d-none d-xl-inline-flex">
+                <span class="dot-live"></span>
+                <div class="marquee-wrap">
+                    <span class="marquee-text">
+                        Status PO: <strong>{{ batch.nama_batch }} ({{ batch.jadwal_kirim }})</strong> | Sisa Slot: <strong>{{ sisa_slot }} botol</strong>
+                    </span>
+                </div>
+            </div>
+            {% else %}
+            <div class="status-pill d-none d-lg-block">
+                <span class="dot-live"></span>
+                Status PO: <strong>{{ batch.nama_batch }} ({{ batch.jadwal_kirim }})</strong> | Sisa Slot: <strong>{{ sisa_slot }} botol</strong>
+            </div>
+            {% endif %}
+        {% endif %}
+
+        <div class="d-flex align-items-center gap-2 flex-nowrap flex-shrink-0">
+            {% if session.get('role') == 'admin' %}
+                <a href="/admin" class="btn btn-outline-dark btn-sm text-nowrap">Panel Admin</a>
+                <a href="/dashboard" class="btn btn-outline-dark btn-sm text-nowrap">Dashboard BI</a>
+            {% endif %}
+
+            <button type="button" class="btn btn-brown btn-sm px-3 py-2 d-flex align-items-center gap-2 text-nowrap" data-bs-toggle="offcanvas" data-bs-target="#cartDrawer">
+                <span>Pesanan</span>
+                <span id="cart-badge" class="badge bg-warning text-dark">0</span>
+            </button>
+
+            {% if session.get('user_id') %}
+                <a href="/riwayat" class="btn btn-sm btn-outline-dark text-nowrap">Riwayat</a>
+                <a href="/profil" class="btn btn-sm btn-outline-dark text-nowrap">Profil</a>
+                <span class="small fw-semibold text-nowrap d-none d-xl-inline">Halo, {{ session.get('nama_lengkap') }}</span>
+                <a href="/logout" class="btn btn-sm btn-outline-danger text-nowrap">Logout</a>
+            {% else %}
+                <a href="/login" class="btn btn-sm btn-outline-dark text-nowrap">Login / Daftar</a>
+            {% endif %}
+        </div>
+    </div>
+</nav>
+
+{% with messages = get_flashed_messages() %}
+  {% if messages %}
+    <div class="container mt-3">
+        <div class="alert alert-info py-2 mb-0">{{ messages[0] }}</div>
+    </div>
+  {% endif %}
+{% endwith %}
+
+<!-- HERO BANNER -->
+<section class="hero-section">
+    <div class="container">
+        <div class="col-lg-8">
+            <h1 class="hero-title">Cita Rasa Premium</h1>
+            <div class="hero-subtitle">Freshly Brewed Per Batch.</div>
+            <p class="text-light opacity-75 mb-0" style="max-width: 580px;">
+                Kami meroast biji kopi lokal kurasi khusus dan menyeduhnya terbatas tiap minggunya.
+                Nikmati kemudahan Pre-Order instan langsung terhubung ke sistem Kedai Rasa.
+            </p>
+        </div>
+    </div>
+</section>
+
+<!-- KATALOG MENU -->
+<section class="container mt-5">
+    {% if not po_buka %}
+    <div class="alert alert-secondary border d-flex align-items-center gap-2 mb-4" role="alert">
+        <strong>Info Pemesanan:</strong> Periode Pre-Order (PO) saat ini sedang ditutup atau kuota sudah penuh. Nantikan jadwal Batch berikutnya!
+    </div>
+    {% endif %}
+
+    <div class="d-flex justify-content-between align-items-end flex-wrap gap-3 mb-4">
+        <div>
+            <h3 class="fw-bold mb-1">Menu Kedai Rasa</h3>
+            <p class="text-muted mb-0">Klik foto atau tombol <strong>Detail</strong> untuk melihat komposisi bahan & isian menu.</p>
+        </div>
+        <div class="d-flex gap-2">
+            <button type="button" class="btn btn-tan btn-filter active px-3" onclick="filterMenu('Semua', this)">Semua Menu</button>
+            <button type="button" class="btn btn-tan btn-filter px-3" onclick="filterMenu('Minuman', this)">Minuman</button>
+            <button type="button" class="btn btn-tan btn-filter px-3" onclick="filterMenu('Makanan', this)">Makanan</button>
+        </div>
+    </div>
+
+    <div class="row g-4" id="menu-container">
+        {% for p in produk_list %}
+        <div class="col-md-6 menu-item" data-kategori="{{ p.kategori }}">
+            <div class="menu-card d-flex flex-column">
+                <div class="menu-img-wrap"
+                     data-id="{{ p.id_produk }}"
+                     data-nama="{{ p.nama_produk }}"
+                     data-kategori="{{ p.kategori }}"
+                     data-harga="{{ p.harga_jual }}"
+                     data-deskripsi="{{ p.deskripsi }}"
+                     data-komposisi="{{ p.komposisi or 'Bahan baku segar pilihan Kedai Rasa.' }}"
+                     data-gambar="{{ url_for('static', filename='img/' + p.gambar) }}"
+                     onclick="bukaModalDetail(this)">
+                    {% if p.is_best_seller == 1 %}
+                    <span class="badge-bestseller">Best Seller</span>
+                    {% endif %}
+                    <img src="{{ url_for('static', filename='img/' + p.gambar) }}" alt="{{ p.nama_produk }}"
+                         onerror="this.src='https://images.unsplash.com/photo-1514432324607-a09d9b4aefdd?auto=format&fit=crop&w=800&q=80'">
+                </div>
+                <div class="p-4 d-flex flex-column flex-grow-1 justify-content-between">
+                    <div>
+                        <div class="d-flex justify-content-between align-items-start gap-2">
+                            <h5 class="fw-bold mb-1">{{ p.nama_produk }}</h5>
+                            <span class="badge bg-light text-dark border">{{ p.kategori }}</span>
+                        </div>
+                        <p class="text-muted small mb-3">{{ p.deskripsi }}</p>
+                    </div>
+                    <div class="d-flex justify-content-between align-items-center pt-2 gap-2 flex-wrap">
+                        <span class="fw-bold fs-5">Rp. {{ "{:,.0f}".format(p.harga_jual).replace(",", ".") }}</span>
+                        <div class="d-flex gap-2">
+                            <button type="button" class="btn btn-outline-secondary btn-sm px-3"
+                                    data-id="{{ p.id_produk }}"
+                                    data-nama="{{ p.nama_produk }}"
+                                    data-kategori="{{ p.kategori }}"
+                                    data-harga="{{ p.harga_jual }}"
+                                    data-deskripsi="{{ p.deskripsi }}"
+                                    data-komposisi="{{ p.komposisi or 'Bahan baku segar pilihan Kedai Rasa.' }}"
+                                    data-gambar="{{ url_for('static', filename='img/' + p.gambar) }}"
+                                    onclick="bukaModalDetail(this)">
+                                Detail
+                            </button>
+                            {% if po_buka %}
+                            <button type="button" class="btn btn-tan px-4"
+                                    data-id="{{ p.id_produk }}"
+                                    data-nama="{{ p.nama_produk }}"
+                                    data-harga="{{ p.harga_jual }}"
+                                    data-kategori="{{ p.kategori }}"
+                                    onclick="bukaModalVarian(this)">
+                                Pesan
+                            </button>
+                            {% else %}
+                            <button type="button" class="btn btn-secondary px-3" disabled style="opacity: 0.65; cursor: not-allowed;">
+                                Pemesanan Ditutup
+                            </button>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+</section>
+
+<!-- FOOTER -->
+<footer class="footer-custom">
+    <div class="container d-flex justify-content-center align-items-center gap-4">
+        <span class="d-flex align-items-center gap-2">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M17 8h1a4 4 0 1 1 0 8h-1"/>
+                <path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z"/>
+                <line x1="6" y1="2" x2="6" y2="4"/>
+                <line x1="10" y1="2" x2="10" y2="4"/>
+                <line x1="14" y1="2" x2="14" y2="4"/>
+            </svg>
+            Kedai Rasa
+        </span>
+        <span class="d-flex align-items-center gap-2">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>
+            </svg>
+            0812345678911
+        </span>
+    </div>
+</footer>
+
+<!-- MODAL CARD DETAIL PRODUK -->
+<div class="modal fade" id="detailModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content overflow-hidden" style="background-color: #FAF6F0; border-radius: 16px;">
+            <div class="row g-0">
+                <div class="col-md-5" style="background-color: #EAE0D5; min-height: 260px;">
+                    <img id="detailGambar" src="" alt="Foto Menu" class="w-100 h-100" style="object-fit: cover;">
+                </div>
+                <div class="col-md-7 p-4 d-flex flex-column justify-content-between">
+                    <div>
+                        <div class="d-flex justify-content-between align-items-start mb-2">
+                            <div>
+                                <span id="detailKategori" class="badge bg-dark mb-1">Minuman</span>
+                                <h4 class="fw-bold mb-0" id="detailNama">Nama Menu</h4>
+                            </div>
+                            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                        </div>
+                        <div class="fw-bold fs-5 text-success mb-3" id="detailHarga">Rp. 0</div>
+                        <div class="mb-3">
+                            <div class="small fw-bold text-uppercase text-muted">Deskripsi Menu</div>
+                            <p class="small mb-0" id="detailDeskripsi"></p>
+                        </div>
+                        <div class="p-3 rounded-3 bg-white border mb-3">
+                            <div class="small fw-bold text-uppercase text-muted mb-1">Komposisi Bahan & Isian</div>
+                            <p class="small mb-0" id="detailKomposisi"></p>
+                        </div>
+                    </div>
+                    <div class="d-flex gap-2">
+                        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Tutup</button>
+                        {% if po_buka %}
+                        <button type="button" class="btn btn-brown flex-grow-1 fw-bold" id="btnPesanDariDetail">
+                            Pilih Varian & Pesan
+                        </button>
+                        {% else %}
+                        <button type="button" class="btn btn-secondary flex-grow-1" disabled>Pemesanan Ditutup</button>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL PILIH VARIAN -->
+<div class="modal fade" id="varianModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content" style="background-color: #FAF6F0;">
+            <div class="modal-header border-0">
+                <h5 class="modal-title fw-bold" id="modalNamaProduk">Pilih Racikan</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="modalIdProduk">
+                <input type="hidden" id="modalHargaProduk">
+                <div id="opsiMinumanWrap">
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Takaran Gula</label>
+                        <select id="pilihGula" class="form-select">
+                            <option value="Normal Sugar">Normal Sugar</option>
+                            <option value="Less Sugar">Less Sugar</option>
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Takaran Es</label>
+                        <select id="pilihEs" class="form-select">
+                            <option value="Normal Ice">Normal Ice</option>
+                            <option value="Less Ice">Less Ice</option>
+                            <option value="No Ice">No Ice</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="mb-2">
+                    <label class="form-label fw-semibold">Jumlah</label>
+                    <input type="number" id="pilihQty" class="form-control" value="1" min="1" max="{{ sisa_slot if sisa_slot > 0 else 1 }}">
+                </div>
+            </div>
+            <div class="modal-footer border-0">
+                <button type="button" class="btn btn-brown w-100 py-2" onclick="tambahKeKeranjang()">Tambah ke Keranjang</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- DRAWER KERANJANG PESANAN -->
+<div class="offcanvas offcanvas-end" tabindex="-1" id="cartDrawer" style="width: 420px; background-color: #FAF6F0;">
+    <div class="offcanvas-header offcanvas-header-custom">
+        <h5 class="offcanvas-title fw-bold">Keranjang Pesanan</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="offcanvas"></button>
+    </div>
+    <div class="offcanvas-body d-flex flex-column justify-content-between">
+        <div>
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h6 class="fw-bold mb-0">Rincian Pesanan</h6>
+                <button type="button" class="btn btn-link btn-sm text-danger text-decoration-none p-0" onclick="kosongkanKeranjang()">Kosongkan</button>
+            </div>
+            <div id="cart-items-list" class="mb-3">
+                <p class="text-muted small">Belum ada menu yang dipilih.</p>
+            </div>
+            <div class="d-flex justify-content-between align-items-center border-top border-bottom py-3 mb-4">
+                <span class="fw-bold fs-5">Total</span>
+                <span class="fw-bold fs-5" id="cart-total">Rp. 0</span>
+            </div>
+
+            <h6 class="fw-bold mb-3">Data Penerima</h6>
+            <div class="bg-white p-3 rounded-3 border">
+                <div class="mb-2">
+                    <label class="form-label small fw-semibold">Nama <span class="text-danger">*</span></label>
+                    <input type="text" id="custNama" class="form-control form-control-sm" value="{{ session.get('nama_lengkap', '') }}" required>
+                </div>
+                <div class="mb-2">
+                    <label class="form-label small fw-semibold">Nomor Telepon <span class="text-danger">*</span></label>
+                    <input type="text" id="custTelp" class="form-control form-control-sm" value="{{ session.get('no_telepon', '') }}" required>
+                </div>
+                <div class="mb-2">
+                    <label class="form-label small fw-semibold">Metode Pengantaran <span class="text-danger">*</span></label>
+                    <select id="custAntar" class="form-select form-select-sm" onchange="toggleAlamatDelivery()">
+                        <option value="Delivery">Delivery</option>
+                        <option value="Pickup">Pickup (Ambil di Kedai)</option>
+                    </select>
+                </div>
+
+                <!-- KOLOM ALAMAT DINAMIS (HANYA MUNCUL JIKA DELIVERY) -->
+                <div class="mb-2" id="wrapAlamatDelivery">
+                    <label class="form-label small fw-semibold">Alamat Pengantaran <span class="text-danger">*</span></label>
+                    {% if daftar_alamat %}
+                    <select id="pilihAlamatTersimpan" class="form-select form-select-sm mb-1" onchange="pakaiAlamatTersimpan(this.value)">
+                        <option value="">-- Pilih dari alamat tersimpan akun ini --</option>
+                        {% for al in daftar_alamat %}
+                        <option value="{{ al }}">{{ al }}</option>
+                        {% endfor %}
+                    </select>
+                    {% endif %}
+                    <textarea id="custAlamat" class="form-control form-control-sm" rows="2" placeholder="Masukkan alamat lengkap pengiriman">{% if daftar_alamat %}{{ daftar_alamat[0] }}{% endif %}</textarea>
+                </div>
+
+                <div class="mb-2">
+                    <label class="form-label small fw-semibold">Metode Pembayaran <span class="text-danger">*</span></label>
+                    <input type="text" id="custBayar" class="form-control form-control-sm bg-light fw-semibold" value="Tunai" readonly>
+                </div>
+                <div class="mb-1">
+                    <label class="form-label small fw-semibold">Catatan untuk penjual (Opsional)</label>
+                    <input type="text" id="custCatatan" class="form-control form-control-sm">
+                </div>
+            </div>
+        </div>
+
+        {% if not po_buka %}
+        <button type="button" class="btn btn-secondary w-100 py-3 fw-bold mt-4" disabled>Pemesanan Ditutup</button>
+        {% elif session.get('user_id') %}
+        <button type="button" class="btn btn-brown w-100 py-3 fw-bold mt-4" onclick="kirimPesanan()">Pesan Sekarang</button>
+        {% else %}
+        <a href="/login" class="btn btn-brown w-100 py-3 fw-bold mt-4 text-center">Login untuk Melanjutkan Pesanan</a>
+        {% endif %}
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+    const PO_BUKA = document.body.dataset.poBuka === 'true';
+    const BATCH_ID = document.body.dataset.batchId;
+    const SISA_SLOT = parseInt(document.body.dataset.sisaSlot || '0');
+    const USER_ID = document.body.dataset.userId || 'guest';
+    const STORAGE_KEY = 'kedai_rasa_cart_user_' + USER_ID;
+
+    let keranjang = [];
+    const modalVarian = new bootstrap.Modal(document.getElementById('varianModal'));
+    const modalDetail = new bootstrap.Modal(document.getElementById('detailModal'));
+
+    function toggleAlamatDelivery() {
+        const metode = document.getElementById('custAntar').value;
+        const wrap = document.getElementById('wrapAlamatDelivery');
+        const inputAlamat = document.getElementById('custAlamat');
+        if (metode === 'Pickup') {
+            wrap.style.display = 'none';
+            inputAlamat.value = '';
+        } else {
+            wrap.style.display = 'block';
+        }
+    }
+
+    function pakaiAlamatTersimpan(val) {
+        if (val) {
+            document.getElementById('custAlamat').value = val;
+        }
+    }
+
+    function muatKeranjangPersisten() {
+        if (!PO_BUKA || SISA_SLOT <= 0) {
+            localStorage.removeItem(STORAGE_KEY);
+            keranjang = [];
+            renderKeranjang();
+            return;
+        }
+        try {
+            if (USER_ID !== 'guest') {
+                const guestRaw = localStorage.getItem('kedai_rasa_cart_user_guest');
+                if (guestRaw) {
+                    const guestParsed = JSON.parse(guestRaw);
+                    if (guestParsed.batchId === BATCH_ID && Array.isArray(guestParsed.items) && guestParsed.items.length > 0) {
+                        const existingRaw = localStorage.getItem(STORAGE_KEY);
+                        const existingItems = existingRaw ? (JSON.parse(existingRaw).items || []) : [];
+                        localStorage.setItem(STORAGE_KEY, JSON.stringify({ batchId: BATCH_ID, items: [...existingItems, ...guestParsed.items] }));
+                    }
+                    localStorage.removeItem('kedai_rasa_cart_user_guest');
+                }
+            }
+
+            const raw = localStorage.getItem(STORAGE_KEY);
+            if (raw) {
+                const parsed = JSON.parse(raw);
+                if (parsed.batchId === BATCH_ID && Array.isArray(parsed.items)) {
+                    keranjang = parsed.items;
+                } else {
+                    localStorage.removeItem(STORAGE_KEY);
+                }
+            }
+        } catch (e) {
+            keranjang = [];
+        }
+        renderKeranjang();
+    }
+
+    function simpanKeranjangPersisten() {
+        if (!PO_BUKA || keranjang.length === 0) {
+            localStorage.removeItem(STORAGE_KEY);
+            return;
+        }
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({ batchId: BATCH_ID, items: keranjang }));
+    }
+
+    function kosongkanKeranjang() {
+        keranjang = [];
+        localStorage.removeItem(STORAGE_KEY);
+        renderKeranjang();
+    }
+
+    function filterMenu(kategori, btn) {
+        document.querySelectorAll('.btn-filter').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        document.querySelectorAll('.menu-item').forEach(card => {
+            card.style.display = (kategori === 'Semua' || card.dataset.kategori === kategori) ? 'block' : 'none';
+        });
+    }
+
+    function bukaModalDetail(el) {
+        document.getElementById('detailNama').innerText = el.dataset.nama;
+        document.getElementById('detailKategori').innerText = el.dataset.kategori;
+        document.getElementById('detailHarga').innerText = 'Rp. ' + parseInt(el.dataset.harga).toLocaleString('id-ID');
+        document.getElementById('detailDeskripsi').innerText = el.dataset.deskripsi;
+        document.getElementById('detailKomposisi').innerText = el.dataset.komposisi;
+        document.getElementById('detailGambar').src = el.dataset.gambar;
+
+        const btnPesanDetail = document.getElementById('btnPesanDariDetail');
+        if (btnPesanDetail) {
+            btnPesanDetail.onclick = function() {
+                modalDetail.hide();
+                bukaModalVarian(el);
+            };
+        }
+        modalDetail.show();
+    }
+
+    function bukaModalVarian(btn) {
+        document.getElementById('modalIdProduk').value = btn.dataset.id;
+        document.getElementById('modalNamaProduk').innerText = btn.dataset.nama;
+        document.getElementById('modalHargaProduk').value = btn.dataset.harga;
+        document.getElementById('pilihQty').value = 1;
+        document.getElementById('opsiMinumanWrap').style.display = (btn.dataset.kategori === 'Minuman') ? 'block' : 'none';
+        modalVarian.show();
+    }
+
+    function tambahKeKeranjang() {
+        const id = parseInt(document.getElementById('modalIdProduk').value);
+        const nama = document.getElementById('modalNamaProduk').innerText;
+        const harga = parseInt(document.getElementById('modalHargaProduk').value);
+        const qty = parseInt(document.getElementById('pilihQty').value);
+        const isMinuman = document.getElementById('opsiMinumanWrap').style.display !== 'none';
+        const gula = isMinuman ? document.getElementById('pilihGula').value : '-';
+        const es = isMinuman ? document.getElementById('pilihEs').value : '-';
+
+        const totalSaatIni = keranjang.reduce((sum, item) => sum + item.qty, 0);
+        if (totalSaatIni + qty > SISA_SLOT) {
+            alert('Jumlah melebihi sisa slot PO yang tersedia (' + SISA_SLOT + ' item).');
+            return;
+        }
+
+        const existingIndex = keranjang.findIndex(i => i.id_produk === id && i.varian_gula === gula && i.varian_es === es);
+        if (existingIndex > -1) {
+            keranjang[existingIndex].qty += qty;
+        } else {
+            keranjang.push({ id_produk: id, nama, harga, qty, varian_gula: gula, varian_es: es });
+        }
+
+        simpanKeranjangPersisten();
+        renderKeranjang();
+        modalVarian.hide();
+    }
+
+    function ubahQty(index, delta) {
+        const totalSaatIni = keranjang.reduce((sum, item) => sum + item.qty, 0);
+        if (delta > 0 && totalSaatIni + delta > SISA_SLOT) {
+            alert('Kuota maksimal PO hanya tersisa ' + SISA_SLOT + ' item.');
+            return;
+        }
+        keranjang[index].qty += delta;
+        if (keranjang[index].qty <= 0) keranjang.splice(index, 1);
+        simpanKeranjangPersisten();
+        renderKeranjang();
+    }
+
+    function renderKeranjang() {
+        const container = document.getElementById('cart-items-list');
+        const badge = document.getElementById('cart-badge');
+        const totalEl = document.getElementById('cart-total');
+
+        if (keranjang.length === 0) {
+            container.innerHTML = '<p class="text-muted small">Belum ada menu yang dipilih.</p>';
+            badge.innerText = '0';
+            totalEl.innerText = 'Rp. 0';
+            return;
+        }
+
+        let html = '';
+        let total = 0;
+        let totalItem = 0;
+
+        keranjang.forEach((item, idx) => {
+            total += item.harga * item.qty;
+            totalItem += item.qty;
+            html += `
+            <div class="bg-white p-2 rounded-3 border mb-2 d-flex justify-content-between align-items-center">
+                <div>
+                    <div class="fw-bold small">${item.nama}</div>
+                    <div class="text-muted" style="font-size: 11px;">${item.varian_gula} | ${item.varian_es}</div>
+                    <div class="fw-semibold small">Rp. ${(item.harga * item.qty).toLocaleString('id-ID')}</div>
+                </div>
+                <div class="d-flex align-items-center gap-2">
+                    <button type="button" class="btn btn-sm btn-brown px-2 py-0" onclick="ubahQty(${idx}, -1)">-</button>
+                    <span class="small fw-bold">${item.qty}</span>
+                    <button type="button" class="btn btn-sm btn-brown px-2 py-0" onclick="ubahQty(${idx}, 1)">+</button>
+                </div>
+            </div>`;
+        });
+
+        container.innerHTML = html;
+        badge.innerText = totalItem;
+        totalEl.innerText = 'Rp. ' + total.toLocaleString('id-ID');
+    }
+
+    async function kirimPesanan() {
+        const nama = document.getElementById('custNama').value.trim();
+        const telp = document.getElementById('custTelp').value.trim();
+        const antar = document.getElementById('custAntar').value;
+        const alamat = document.getElementById('custAlamat').value.trim();
+
+        if (keranjang.length === 0) {
+            alert('Keranjang pesanan masih kosong.');
+            return;
+        }
+        if (!nama || !telp) {
+            alert('Nama dan Nomor Telepon wajib diisi!');
+            return;
+        }
+        if (antar === 'Delivery' && !alamat) {
+            alert('Alamat pengantaran wajib diisi untuk metode Delivery!');
+            return;
+        }
+
+        const payload = {
+            nama,
+            no_telepon: telp,
+            metode_pengantaran: antar,
+            alamat_pengantaran: antar === 'Delivery' ? alamat : '',
+            catatan: document.getElementById('custCatatan').value.trim(),
+            items: keranjang
+        };
+
+        const res = await fetch('/checkout', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        });
+        const hasil = await res.json();
+        if (hasil.status === 'success') {
+            alert('Pesanan Tunai berhasil masuk! ID Pesanan: #' + hasil.id_pesanan);
+            kosongkanKeranjang();
+            location.reload();
+        } else {
+            alert(hasil.message || 'Gagal mengirim pesanan.');
+        }
+    }
+
+    toggleAlamatDelivery();
+    muatKeranjangPersisten();
+</script>
+</body>
+</html>
