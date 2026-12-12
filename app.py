@@ -11,22 +11,25 @@ import plotly.express as px
 import plotly.io as pio
 from sqlalchemy import create_engine, text
 from etl import jalankan_etl
+from init_sqlite import init_oltp, init_dw
 
 app = Flask(__name__)
 app.secret_key = "kedai_rasa_secret_key_2026"
 
-UPLOAD_FOLDER = os.path.join(app.root_path, "static", "img")
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+UPLOAD_FOLDER = os.path.join(BASE_DIR, "static", "img")
 os.makedirs(UPLOAD_FOLDER, exist_ok=True)
 ALLOWED_EXTENSIONS = {"png", "jpg", "jpeg", "webp", "gif"}
 
-DB_USER = os.getenv("DB_USER", "root")
-DB_PASS = os.getenv("DB_PASS", "")
-DB_HOST = os.getenv("DB_HOST", "localhost")
-DB_OLTP = os.getenv("DB_OLTP", "db_kedai_rasa_oltp")
-DB_DW   = os.getenv("DB_DW", "db_kedai_rasa_dw")
+DB_OLTP_PATH = os.path.join(BASE_DIR, "database", "kedai_rasa_oltp.db")
+DB_DW_PATH   = os.path.join(BASE_DIR, "database", "kedai_rasa_dw.db")
 
-engine_oltp = create_engine(f"mysql+mysqlconnector://{DB_USER}:{DB_PASS}@{DB_HOST}/{DB_OLTP}")
-engine_dw   = create_engine(f"mysql+mysqlconnector://{DB_USER}:{DB_PASS}@{DB_HOST}/{DB_DW}")
+# Pastikan file database SQLite dan tabel-tabelnya otomatis tersedia saat aplikasi dimulai
+init_oltp()
+init_dw()
+
+engine_oltp = create_engine(f"sqlite:///{DB_OLTP_PATH}")
+engine_dw   = create_engine(f"sqlite:///{DB_DW_PATH}")
 
 
 def allowed_file(filename):
@@ -41,6 +44,7 @@ def get_static_images():
 
 def is_hashed(pw):
     return isinstance(pw, str) and (pw.startswith("scrypt:") or pw.startswith("pbkdf2:"))
+
 
 def validasi_kekuatan_password(pw):
     if len(pw) < 8:
@@ -92,7 +96,6 @@ def login():
             if is_hashed(stored_pw):
                 valid = check_password_hash(stored_pw, password)
             else:
-                # Kompatibilitas akun lama sebelum di-hash -> otomatis di-hash saat login berhasil
                 if stored_pw == password:
                     valid = True
                     new_hash = generate_password_hash(password)
@@ -174,7 +177,6 @@ def kelola_profil():
             return redirect(url_for("kelola_profil"))
 
         with engine_oltp.connect() as conn:
-            # Cek apakah username baru sudah dipakai user lain
             cek_user = conn.execute(
                 text("SELECT id_user FROM users WHERE username = :u AND id_user != :uid"),
                 {"u": username_baru, "uid": uid}
@@ -188,7 +190,6 @@ def kelola_profil():
                 {"uid": uid}
             ).mappings().first()
 
-        # Jika user mengisi password baru, validasi password lama dan konfirmasi
         if pw_baru or pw_lama or konfirmasi_pw:
             if not pw_lama or not pw_baru or not konfirmasi_pw:
                 flash("Untuk mengganti password, isi Password Lama, Password Baru, dan Konfirmasi Password.")
@@ -215,7 +216,6 @@ def kelola_profil():
 
             password_final = generate_password_hash(pw_baru)
         else:
-            # Jika tidak mengganti password, pastikan password lama tetap tersimpan dalam format hash
             stored_pw = user_db["password"]
             password_final = stored_pw if is_hashed(stored_pw) else generate_password_hash(stored_pw)
 
@@ -388,7 +388,7 @@ def riwayat_pesanan():
 
     query = text("""
         SELECT p.*, b.nama_batch, b.jadwal_kirim,
-               GROUP_CONCAT(CONCAT(pr.nama_produk, ' (', d.qty, 'x - ', d.varian_gula, ', ', d.varian_es, ')') SEPARATOR ', ') AS rincian_menu
+               GROUP_CONCAT(pr.nama_produk || ' (' || d.qty || 'x - ' || d.varian_gula || ', ' || d.varian_es || ')', ', ') AS rincian_menu
         FROM pesanan p
         LEFT JOIN batch_po b ON p.id_batch = b.id_batch
         LEFT JOIN detail_pesanan d ON p.id_pesanan = d.id_pesanan
@@ -411,7 +411,7 @@ def riwayat_pesanan():
 @role_required("admin")
 def admin_panel():
     query_pesanan = """
-    SELECT p.*, GROUP_CONCAT(CONCAT(pr.nama_produk, ' (', d.qty, 'x - ', d.varian_gula, ', ', d.varian_es, ')') SEPARATOR ', ') AS rincian_menu
+    SELECT p.*, GROUP_CONCAT(pr.nama_produk || ' (' || d.qty || 'x - ' || d.varian_gula || ', ' || d.varian_es || ')', ', ') AS rincian_menu
     FROM pesanan p
     LEFT JOIN detail_pesanan d ON p.id_pesanan = d.id_pesanan
     LEFT JOIN produk pr ON d.id_produk = pr.id_produk
@@ -567,4 +567,4 @@ def dashboard():
 
 
 if __name__ == "__main__":
-    app.run(debug=True)
+    app.run(debug=False)
