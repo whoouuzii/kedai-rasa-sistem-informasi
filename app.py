@@ -1,7 +1,11 @@
 import os
 import re
 import json
-from datetime import date
+import time
+import secrets
+import sqlite3
+from collections import defaultdict
+from datetime import date, timedelta
 from functools import wraps
 from flask import Flask, render_template, request, redirect, url_for, flash, session
 from werkzeug.utils import secure_filename
@@ -14,9 +18,35 @@ from etl import jalankan_etl
 from init_sqlite import init_oltp, init_dw
 
 app = Flask(__name__)
-app.secret_key = "kedai_rasa_secret_key_2026"
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+SECRET_FILE = os.path.join(BASE_DIR, ".secret_key")
+
+
+def get_secret_key():
+    env_key = os.getenv("SECRET_KEY")
+    if env_key:
+        return env_key
+    if os.path.exists(SECRET_FILE):
+        with open(SECRET_FILE, "r", encoding="utf-8") as f:
+            key = f.read().strip()
+            if key:
+                return key
+    new_key = secrets.token_hex(32)
+    with open(SECRET_FILE, "w", encoding="utf-8") as f:
+        f.write(new_key)
+    return new_key
+
+
+app.secret_key = get_secret_key()
+app.config.update(
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SAMESITE="Lax",
+    SESSION_COOKIE_SECURE=os.getenv("COOKIE_SECURE", "0") == "1",
+    PERMANENT_SESSION_LIFETIME=timedelta(hours=2),
+    MAX_CONTENT_LENGTH=2 * 1024 * 1024,  # Maksimal upload gambar 2 MB
+)
+
 UPLOAD_FOLDER = os.path.join(BASE_DIR, "static", "img")
 os.makedirs(UPLOAD_FOLDER, exist_ok=True)
 ALLOWED_EXTENSIONS = {"png", "jpg", "jpeg", "webp", "gif"}
@@ -24,16 +54,84 @@ ALLOWED_EXTENSIONS = {"png", "jpg", "jpeg", "webp", "gif"}
 DB_OLTP_PATH = os.path.join(BASE_DIR, "database", "kedai_rasa_oltp.db")
 DB_DW_PATH   = os.path.join(BASE_DIR, "database", "kedai_rasa_dw.db")
 
-# Pastikan file database SQLite dan tabel-tabelnya otomatis tersedia saat aplikasi dimulai
+# Pastikan file database SQLite, tabel, dan migrasi foto otomatis dijalankan saat startup
 init_oltp()
 init_dw()
 
-engine_oltp = create_engine(f"sqlite:///{DB_OLTP_PATH}")
-engine_dw   = create_engine(f"sqlite:///{DB_DW_PATH}")
+engine_oltp = create_engine(f"sqlite:///{DB_OLTP_PATH}", connect_args={"check_same_thread": False})
+engine_dw   = create_engine(f"sqlite:///{DB_DW_PATH}", connect_args={"check_same_thread": False})
+
+# Pembatasan percobaan login (anti brute-force sederhana)
+LOGIN_ATTEMPTS = defaultdict(list)
+MAX_LOGIN_ATTEMPTS = 5
+LOCKOUT_SECONDS = 300  # 5 menit
+
+VALID_USERNAME = re.compile(r"^[A-Za-z0-9_.-]{3,50}$")
+VALID_TELP = re.compile(r"^[0-9+\-\s]{8,20}$")
+
+
+def get_csrf_token():
+    token = session.get("csrf_token")
+    if not token:
+        token = secrets.token_hex(32)
+        session["csrf_token"] = token
+    return token
+
+
+def validasi_csrf():
+    token_session = session.get("csrf_token", "")
+    token_form = request.form.get("csrf_token", "")
+    return bool(token_session and token_form and secrets.compare_digest(token_session, token_form))
+
+
+@app.context_processor
+def inject_csrf():
+    return {"csrf_token": get_csrf_token}
+
+
+@app.after_request
+def add_security_headers(response):
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    return response
+
+
+@app.errorhandler(413)
+def file_terlalu_besar(e):
+    flash("Ukuran file gambar terlalu besar. Maksimal 2 MB.")
+    return redirect(url_for("admin_panel"))
+
+
+def get_client_ip():
+    forwarded = request.headers.get("X-Forwarded-For", "")
+    if forwarded:
+        return forwarded.split(",")[0].strip()
+    return request.remote_addr or "unknown"
+
+
+def is_login_blocked(key):
+    now = time.time()
+    LOGIN_ATTEMPTS[key] = [t for t in LOGIN_ATTEMPTS[key] if now - t < LOCKOUT_SECONDS]
+    return len(LOGIN_ATTEMPTS[key]) >= MAX_LOGIN_ATTEMPTS
 
 
 def allowed_file(filename):
     return "." in filename and filename.rsplit(".", 1)[1].lower() in ALLOWED_EXTENSIONS
+
+
+def validasi_gambar_asli(file_storage):
+    header = file_storage.stream.read(12)
+    file_storage.stream.seek(0)
+    if header.startswith(b"\xff\xd8\xff"):
+        return True
+    if header.startswith(b"\x89PNG\r\n\x1a\n"):
+        return True
+    if header.startswith((b"GIF87a", b"GIF89a")):
+        return True
+    if header.startswith(b"RIFF") and header[8:12] == b"WEBP":
+        return True
+    return False
 
 
 def get_static_images():
@@ -49,6 +147,8 @@ def is_hashed(pw):
 def validasi_kekuatan_password(pw):
     if len(pw) < 8:
         return False, "Password minimal harus 8 karakter."
+    if len(pw) > 128:
+        return False, "Password maksimal 128 karakter."
     if not re.search(r"[A-Z]", pw):
         return False, "Password wajib mengandung minimal 1 huruf kapital (A-Z)."
     if not re.search(r"[0-9]", pw):
@@ -82,6 +182,11 @@ def login():
     if request.method == "POST":
         username = request.form.get("username", "").strip()
         password = request.form.get("password", "").strip()
+        attempt_key = f"{get_client_ip()}:{username.lower()}"
+
+        if is_login_blocked(attempt_key):
+            flash("Terlalu banyak percobaan login gagal. Silakan tunggu 5 menit lalu coba lagi.")
+            return render_template("login.html"), 429
 
         with engine_oltp.connect() as conn:
             user = conn.execute(
@@ -89,36 +194,25 @@ def login():
                 {"u": username}
             ).mappings().first()
 
-        if user:
-            stored_pw = user["password"]
-            valid = False
+        if user and is_hashed(user["password"]) and check_password_hash(user["password"], password):
+            LOGIN_ATTEMPTS.pop(attempt_key, None)
+            session.clear()
+            session.permanent = True
+            session["user_id"] = user["id_user"]
+            session["nama_lengkap"] = user["nama_lengkap"]
+            session["username"] = user["username"]
+            session["no_telepon"] = user["no_telepon"] or ""
+            session["role"] = user["role"]
+            get_csrf_token()
 
-            if is_hashed(stored_pw):
-                valid = check_password_hash(stored_pw, password)
+            if user["role"] == "admin":
+                flash(f"Selamat datang, {user['nama_lengkap']} (Admin)!")
+                return redirect(url_for("admin_panel"))
             else:
-                if stored_pw == password:
-                    valid = True
-                    new_hash = generate_password_hash(password)
-                    with engine_oltp.begin() as conn:
-                        conn.execute(
-                            text("UPDATE users SET password = :pw WHERE id_user = :uid"),
-                            {"pw": new_hash, "uid": user["id_user"]}
-                        )
+                flash(f"Selamat datang, {user['nama_lengkap']}!")
+                return redirect(url_for("index"))
 
-            if valid:
-                session["user_id"] = user["id_user"]
-                session["nama_lengkap"] = user["nama_lengkap"]
-                session["username"] = user["username"]
-                session["no_telepon"] = user["no_telepon"] or ""
-                session["role"] = user["role"]
-
-                if user["role"] == "admin":
-                    flash(f"Selamat datang, {user['nama_lengkap']} (Admin)!")
-                    return redirect(url_for("admin_panel"))
-                else:
-                    flash(f"Selamat datang, {user['nama_lengkap']}!")
-                    return redirect(url_for("index"))
-
+        LOGIN_ATTEMPTS[attempt_key].append(time.time())
         flash("Username atau password salah!")
 
     return render_template("login.html")
@@ -134,6 +228,18 @@ def register():
 
         if not nama or not username or not password or not telp:
             flash("Semua kolom pendaftaran wajib diisi.")
+            return redirect(url_for("register"))
+
+        if len(nama) > 100:
+            flash("Nama lengkap maksimal 100 karakter.")
+            return redirect(url_for("register"))
+
+        if not VALID_USERNAME.fullmatch(username):
+            flash("Username harus 3–50 karakter dan hanya boleh huruf, angka, titik, strip, atau underscore.")
+            return redirect(url_for("register"))
+
+        if not VALID_TELP.fullmatch(telp):
+            flash("Format nomor telepon tidak valid.")
             return redirect(url_for("register"))
 
         valid_pw, pesan_pw = validasi_kekuatan_password(password)
@@ -176,6 +282,14 @@ def kelola_profil():
             flash("Username dan Nomor Telepon tidak boleh kosong!")
             return redirect(url_for("kelola_profil"))
 
+        if not VALID_USERNAME.fullmatch(username_baru):
+            flash("Username harus 3–50 karakter dan hanya boleh huruf, angka, titik, strip, atau underscore.")
+            return redirect(url_for("kelola_profil"))
+
+        if not VALID_TELP.fullmatch(telp_baru):
+            flash("Format nomor telepon tidak valid.")
+            return redirect(url_for("kelola_profil"))
+
         with engine_oltp.connect() as conn:
             cek_user = conn.execute(
                 text("SELECT id_user FROM users WHERE username = :u AND id_user != :uid"),
@@ -190,14 +304,17 @@ def kelola_profil():
                 {"uid": uid}
             ).mappings().first()
 
+        if not user_db:
+            session.clear()
+            return redirect(url_for("login"))
+
         if pw_baru or pw_lama or konfirmasi_pw:
             if not pw_lama or not pw_baru or not konfirmasi_pw:
                 flash("Untuk mengganti password, isi Password Lama, Password Baru, dan Konfirmasi Password.")
                 return redirect(url_for("kelola_profil"))
 
             stored_pw = user_db["password"]
-            cocok = check_password_hash(stored_pw, pw_lama) if is_hashed(stored_pw) else (stored_pw == pw_lama)
-            if not cocok:
+            if not is_hashed(stored_pw) or not check_password_hash(stored_pw, pw_lama):
                 flash("Password lama yang Anda masukkan salah!")
                 return redirect(url_for("kelola_profil"))
 
@@ -216,8 +333,7 @@ def kelola_profil():
 
             password_final = generate_password_hash(pw_baru)
         else:
-            stored_pw = user_db["password"]
-            password_final = stored_pw if is_hashed(stored_pw) else generate_password_hash(stored_pw)
+            password_final = user_db["password"]
 
         with engine_oltp.begin() as conn:
             conn.execute(text("""
@@ -251,25 +367,30 @@ def logout():
 # 2. HALAMAN PELANGGAN (KATALOG, ORDER & RIWAYAT)
 # ==========================================
 def cek_status_po():
-    df_batch = pd.read_sql("SELECT * FROM batch_po WHERE status_aktif = 1 LIMIT 1", engine_oltp)
-    if df_batch.empty:
-        return None, False, 0
-
-    batch_info = df_batch.iloc[0].to_dict()
-    tgl_kirim = pd.to_datetime(batch_info.get("tanggal_pengiriman")).date() if batch_info.get("tanggal_pengiriman") else None
-
-    q_terpakai = text("""
-        SELECT COALESCE(SUM(d.qty), 0) AS terpakai
-        FROM detail_pesanan d
-        JOIN pesanan p ON d.id_pesanan = p.id_pesanan
-        WHERE p.id_batch = :id_batch AND p.status_pesanan != 'Dibatalkan'
-    """)
     with engine_oltp.connect() as conn:
-        terpakai = conn.execute(q_terpakai, {"id_batch": batch_info["id_batch"]}).scalar()
+        batch_row = conn.execute(
+            text("SELECT * FROM batch_po WHERE status_aktif = 1 LIMIT 1")
+        ).mappings().first()
+        if not batch_row:
+            return None, False, 0
 
-    sisa_slot = max(0, int(batch_info["kuota_slot"]) - int(terpakai))
-    po_buka = bool(tgl_kirim and date.today() < tgl_kirim and sisa_slot > 0)
-    return batch_info, po_buka, sisa_slot
+        batch_info = dict(batch_row)
+        tgl_raw = batch_info.get("tanggal_pengiriman")
+        try:
+            tgl_kirim = pd.to_datetime(tgl_raw).date() if tgl_raw else None
+        except Exception:
+            tgl_kirim = None
+
+        terpakai = conn.execute(text("""
+            SELECT COALESCE(SUM(d.qty), 0) AS terpakai
+            FROM detail_pesanan d
+            JOIN pesanan p ON d.id_pesanan = p.id_pesanan
+            WHERE p.id_batch = :id_batch AND p.status_pesanan != 'Dibatalkan'
+        """), {"id_batch": batch_info["id_batch"]}).scalar() or 0
+
+        sisa_slot = max(0, int(batch_info["kuota_slot"]) - int(terpakai))
+        po_buka = bool(tgl_kirim and date.today() < tgl_kirim and sisa_slot > 0)
+        return batch_info, po_buka, sisa_slot
 
 
 @app.route("/", methods=["GET"])
@@ -287,7 +408,8 @@ def index():
             ).scalar()
         if raw_alamat:
             try:
-                daftar_alamat = json.loads(raw_alamat)
+                parsed = json.loads(raw_alamat)
+                daftar_alamat = parsed if isinstance(parsed, list) else [str(parsed)]
             except Exception:
                 daftar_alamat = [raw_alamat]
 
@@ -301,22 +423,22 @@ def checkout():
     if "user_id" not in session:
         return {"status": "error", "message": "Silakan login terlebih dahulu sebelum memesan."}, 401
 
-    batch_info, po_buka, sisa_slot = cek_status_po()
-    if not po_buka:
-        return {"status": "error", "message": "Maaf, pemesanan Pre-Order (PO) untuk batch ini sudah ditutup."}, 400
-
-    data = request.get_json()
+    data = request.get_json(silent=True) or {}
     items = data.get("items", [])
-    nama = data.get("nama", "").strip()
-    telp = data.get("no_telepon", "").strip()
-    antar = data.get("metode_pengantaran", "").strip()
-    alamat = data.get("alamat_pengantaran", "").strip()
-    catatan = data.get("catatan", "").strip()
+    nama = str(data.get("nama", "")).strip()[:100]
+    telp = str(data.get("no_telepon", "")).strip()
+    antar = str(data.get("metode_pengantaran", "")).strip()
+    alamat = str(data.get("alamat_pengantaran", "")).strip()[:500]
+    catatan = str(data.get("catatan", "")).strip()[:300]
 
-    if not items:
+    if not isinstance(items, list) or not items:
         return {"status": "error", "message": "Keranjang masih kosong."}, 400
     if not nama or not telp or not antar:
         return {"status": "error", "message": "Nama, Nomor Telepon, dan Metode Pengantaran wajib diisi."}, 400
+    if not VALID_TELP.fullmatch(telp):
+        return {"status": "error", "message": "Format nomor telepon tidak valid."}, 400
+    if antar not in ("Delivery", "Pickup"):
+        return {"status": "error", "message": "Metode pengantaran tidak valid."}, 400
 
     if antar == "Delivery":
         if not alamat:
@@ -324,58 +446,136 @@ def checkout():
     else:
         alamat = ""
 
-    total_qty = sum(int(item["qty"]) for item in items)
-    if total_qty > sisa_slot:
-        return {"status": "error", "message": f"Sisa slot PO hanya tersisa {sisa_slot} item."}, 400
+    validated_items = []
+    for item in items:
+        if not isinstance(item, dict):
+            return {"status": "error", "message": "Format item pesanan tidak valid."}, 400
+        try:
+            id_produk = int(item.get("id_produk"))
+            qty = int(item.get("qty"))
+        except (TypeError, ValueError):
+            return {"status": "error", "message": "ID produk atau jumlah pesanan tidak valid."}, 400
 
-    total_bayar = sum(item["harga"] * item["qty"] for item in items)
+        if qty < 1 or qty > 100:
+            return {"status": "error", "message": "Jumlah pesanan per menu harus antara 1 sampai 100."}, 400
 
-    with engine_oltp.begin() as conn:
-        res = conn.execute(text("""
-            INSERT INTO pesanan (id_batch, id_user, nama_pelanggan, no_telepon, metode_pengantaran, alamat_pengantaran, metode_pembayaran, catatan, total_bayar, status_pesanan)
-            VALUES (:id_batch, :id_user, :nama, :telp, :antar, :alamat, 'Tunai', :catatan, :total, 'Menunggu Konfirmasi')
-        """), {
-            "id_batch": batch_info["id_batch"],
-            "id_user": session["user_id"],
-            "nama": nama,
-            "telp": telp,
-            "antar": antar,
-            "alamat": alamat,
-            "catatan": catatan,
-            "total": total_bayar
+        validated_items.append({
+            "id_produk": id_produk,
+            "varian_gula": str(item.get("varian_gula", "-")).strip()[:30] or "-",
+            "varian_es": str(item.get("varian_es", "-")).strip()[:30] or "-",
+            "qty": qty,
         })
-        id_pesanan_baru = res.lastrowid
 
-        for item in items:
-            conn.execute(text("""
+    # Penguncian tulis SQLite (BEGIN IMMEDIATE) agar pengecekan kuota dan penyimpanan atomik
+    raw_conn = sqlite3.connect(DB_OLTP_PATH, timeout=15, isolation_level=None)
+    raw_conn.row_factory = sqlite3.Row
+    try:
+        cur = raw_conn.cursor()
+        cur.execute("BEGIN IMMEDIATE")
+
+        batch_row = cur.execute(
+            "SELECT * FROM batch_po WHERE status_aktif = 1 LIMIT 1"
+        ).fetchone()
+        if not batch_row:
+            cur.execute("ROLLBACK")
+            return {"status": "error", "message": "Maaf, belum ada batch Pre-Order (PO) yang aktif."}, 400
+
+        tgl_raw = batch_row["tanggal_pengiriman"]
+        try:
+            tgl_kirim = pd.to_datetime(tgl_raw).date() if tgl_raw else None
+        except Exception:
+            tgl_kirim = None
+
+        terpakai = cur.execute("""
+            SELECT COALESCE(SUM(d.qty), 0) AS terpakai
+            FROM detail_pesanan d
+            JOIN pesanan p ON d.id_pesanan = p.id_pesanan
+            WHERE p.id_batch = ? AND p.status_pesanan != 'Dibatalkan'
+        """, (batch_row["id_batch"],)).fetchone()[0] or 0
+
+        sisa_slot = max(0, int(batch_row["kuota_slot"]) - int(terpakai))
+        po_buka = bool(tgl_kirim and date.today() < tgl_kirim and sisa_slot > 0)
+        if not po_buka:
+            cur.execute("ROLLBACK")
+            return {"status": "error", "message": "Maaf, pemesanan Pre-Order (PO) untuk batch ini sudah ditutup."}, 400
+
+        total_qty = sum(item["qty"] for item in validated_items)
+        if total_qty > sisa_slot:
+            cur.execute("ROLLBACK")
+            return {"status": "error", "message": f"Sisa slot PO hanya tersisa {sisa_slot} item."}, 400
+
+        total_bayar = 0
+        for item in validated_items:
+            produk_row = cur.execute(
+                "SELECT harga_jual FROM produk WHERE id_produk = ?",
+                (item["id_produk"],)
+            ).fetchone()
+            if not produk_row:
+                cur.execute("ROLLBACK")
+                return {"status": "error", "message": "Salah satu produk tidak ditemukan di katalog."}, 400
+            subtotal = int(produk_row["harga_jual"]) * item["qty"]
+            item["subtotal"] = subtotal
+            total_bayar += subtotal
+
+        cur.execute("""
+            INSERT INTO pesanan (id_batch, id_user, nama_pelanggan, no_telepon, metode_pengantaran, alamat_pengantaran, metode_pembayaran, catatan, total_bayar, status_pesanan)
+            VALUES (?, ?, ?, ?, ?, ?, 'Tunai', ?, ?, 'Menunggu Konfirmasi')
+        """, (
+            batch_row["id_batch"],
+            session["user_id"],
+            nama,
+            telp,
+            antar,
+            alamat,
+            catatan,
+            total_bayar
+        ))
+        id_pesanan_baru = cur.lastrowid
+
+        for item in validated_items:
+            cur.execute("""
                 INSERT INTO detail_pesanan (id_pesanan, id_produk, varian_gula, varian_es, qty, subtotal)
-                VALUES (:id_pesanan, :id_produk, :gula, :es, :qty, :subtotal)
-            """), {
-                "id_pesanan": id_pesanan_baru,
-                "id_produk": item["id_produk"],
-                "gula": item.get("varian_gula", "-"),
-                "es": item.get("varian_es", "-"),
-                "qty": item["qty"],
-                "subtotal": item["harga"] * item["qty"]
-            })
+                VALUES (?, ?, ?, ?, ?, ?)
+            """, (
+                id_pesanan_baru,
+                item["id_produk"],
+                item["varian_gula"],
+                item["varian_es"],
+                item["qty"],
+                item["subtotal"]
+            ))
 
         if antar == "Delivery" and alamat:
-            raw_alamat = conn.execute(
-                text("SELECT alamat_tersimpan FROM users WHERE id_user = :uid"),
-                {"uid": session["user_id"]}
-            ).scalar()
+            row_alamat = cur.execute(
+                "SELECT alamat_tersimpan FROM users WHERE id_user = ?",
+                (session["user_id"],)
+            ).fetchone()
+            raw_alamat = row_alamat[0] if row_alamat else None
             try:
-                list_alamat = json.loads(raw_alamat) if raw_alamat else []
+                parsed = json.loads(raw_alamat) if raw_alamat else []
+                list_alamat = parsed if isinstance(parsed, list) else [str(parsed)]
             except Exception:
                 list_alamat = [raw_alamat] if raw_alamat else []
 
             if alamat not in list_alamat:
                 list_alamat.insert(0, alamat)
                 list_alamat = list_alamat[:5]
-                conn.execute(
-                    text("UPDATE users SET alamat_tersimpan = :al WHERE id_user = :uid"),
-                    {"al": json.dumps(list_alamat), "uid": session["user_id"]}
+                cur.execute(
+                    "UPDATE users SET alamat_tersimpan = ? WHERE id_user = ?",
+                    (json.dumps(list_alamat), session["user_id"])
                 )
+
+        cur.execute("COMMIT")
+    except sqlite3.OperationalError:
+        if raw_conn.in_transaction:
+            raw_conn.execute("ROLLBACK")
+        return {"status": "error", "message": "Server sedang sibuk memproses pesanan lain. Silakan coba beberapa detik lagi."}, 503
+    except Exception:
+        if raw_conn.in_transaction:
+            raw_conn.execute("ROLLBACK")
+        raise
+    finally:
+        raw_conn.close()
 
     return {"status": "success", "id_pesanan": id_pesanan_baru}
 
@@ -419,7 +619,7 @@ def admin_panel():
     ORDER BY p.tanggal_pesan DESC
     """
     pesanan_list = pd.read_sql(query_pesanan, engine_oltp).to_dict(orient="records")
-    total_uang_masuk = sum(int(p["total_bayar"]) for p in pesanan_list if p["status_pesanan"] == "Pesanan Selesai")
+    total_uang_masuk = sum(int(p["total_bayar"] or 0) for p in pesanan_list if p["status_pesanan"] == "Pesanan Selesai")
 
     produk_list = pd.read_sql("SELECT * FROM produk", engine_oltp).to_dict(orient="records")
     df_batch = pd.read_sql("SELECT * FROM batch_po WHERE status_aktif = 1 LIMIT 1", engine_oltp)
@@ -430,9 +630,14 @@ def admin_panel():
                            produk_list=produk_list, batch=batch, daftar_gambar=daftar_gambar)
 
 
-@app.route("/admin/status/<int:id_pesanan>/<path:status_baru>")
+@app.route("/admin/status/<int:id_pesanan>", methods=["POST"])
 @role_required("admin")
-def update_status(id_pesanan, status_baru):
+def update_status(id_pesanan):
+    if not validasi_csrf():
+        flash("Permintaan tidak valid atau sesi kedaluwarsa. Silakan muat ulang halaman.")
+        return redirect(url_for("admin_panel"))
+
+    status_baru = request.form.get("status_baru", "").strip()
     status_valid = ["Menunggu Konfirmasi", "Diproses", "Selesai Dibuat", "Pesanan Selesai", "Dibatalkan"]
     if status_baru not in status_valid:
         flash("Status tidak valid.")
@@ -447,10 +652,27 @@ def update_status(id_pesanan, status_baru):
 @app.route("/admin/update-po", methods=["POST"])
 @role_required("admin")
 def update_po():
-    nama_batch = request.form.get("nama_batch")
-    jadwal_kirim = request.form.get("jadwal_kirim")
-    tanggal_pengiriman = request.form.get("tanggal_pengiriman")
-    kuota_slot = int(request.form.get("kuota_slot", 20))
+    nama_batch = request.form.get("nama_batch", "").strip()[:50]
+    jadwal_kirim = request.form.get("jadwal_kirim", "").strip()[:50]
+    tanggal_pengiriman = request.form.get("tanggal_pengiriman", "").strip()
+
+    try:
+        kuota_slot = int(request.form.get("kuota_slot", 20))
+        if kuota_slot < 1 or kuota_slot > 10000:
+            raise ValueError()
+    except ValueError:
+        flash("Kuota slot harus berupa angka bulat positif.")
+        return redirect(url_for("admin_panel"))
+
+    try:
+        date.fromisoformat(tanggal_pengiriman)
+    except (TypeError, ValueError):
+        flash("Format tanggal pengiriman tidak valid (gunakan YYYY-MM-DD).")
+        return redirect(url_for("admin_panel"))
+
+    if not nama_batch or not jadwal_kirim:
+        flash("Nama batch dan jadwal kirim wajib diisi.")
+        return redirect(url_for("admin_panel"))
 
     with engine_oltp.begin() as conn:
         conn.execute(text("""
@@ -466,25 +688,50 @@ def update_po():
 @app.route("/admin/tambah-produk", methods=["POST"])
 @role_required("admin")
 def tambah_produk():
-    nama = request.form.get("nama_produk")
-    kategori = request.form.get("kategori")
-    deskripsi = request.form.get("deskripsi")
-    komposisi = request.form.get("komposisi", "")
-    harga_jual = int(request.form.get("harga_jual", 0))
-    harga_modal = int(request.form.get("harga_modal", 0))
+    nama = request.form.get("nama_produk", "").strip()[:100]
+    kategori = request.form.get("kategori", "").strip()
+    deskripsi = request.form.get("deskripsi", "").strip()[:1000]
+    komposisi = request.form.get("komposisi", "").strip()[:1000]
     is_best = 1 if request.form.get("is_best_seller") else 0
 
-    file_upload = request.files.get("gambar_baru")
-    gambar_pilihan = request.form.get("gambar_lama", "").strip()
+    if not nama or kategori not in ("Minuman", "Makanan"):
+        flash("Nama produk wajib diisi dan kategori harus Minuman atau Makanan.")
+        return redirect(url_for("admin_panel"))
 
-    if file_upload and file_upload.filename != "" and allowed_file(file_upload.filename):
+    try:
+        harga_jual = int(request.form.get("harga_jual", 0))
+        harga_modal = int(request.form.get("harga_modal", 0))
+        if harga_jual < 0 or harga_modal < 0:
+            raise ValueError()
+    except ValueError:
+        flash("Harga jual dan harga modal harus berupa angka bulat tidak negatif.")
+        return redirect(url_for("admin_panel"))
+
+    file_upload = request.files.get("gambar_baru")
+    gambar_pilihan = os.path.basename(request.form.get("gambar_lama", "").strip())
+
+    if file_upload and file_upload.filename != "":
+        if not allowed_file(file_upload.filename) or not validasi_gambar_asli(file_upload):
+            flash("File yang diunggah harus berupa gambar asli (PNG, JPG, JPEG, WEBP, atau GIF).")
+            return redirect(url_for("admin_panel"))
+
         nama_file_aman = secure_filename(file_upload.filename)
-        file_upload.save(os.path.join(UPLOAD_FOLDER, nama_file_aman))
+        if not nama_file_aman or "." not in nama_file_aman:
+            flash("Nama file gambar tidak valid.")
+            return redirect(url_for("admin_panel"))
+
+        target_path = os.path.join(UPLOAD_FOLDER, nama_file_aman)
+        if os.path.exists(target_path):
+            stem, ext = os.path.splitext(nama_file_aman)
+            nama_file_aman = f"{stem}_{secrets.token_hex(4)}{ext}"
+            target_path = os.path.join(UPLOAD_FOLDER, nama_file_aman)
+
+        file_upload.save(target_path)
         gambar_final = nama_file_aman
-    elif gambar_pilihan:
+    elif gambar_pilihan and gambar_pilihan in get_static_images():
         gambar_final = gambar_pilihan
     else:
-        gambar_final = "nesmilk.jpg"
+        gambar_final = "nesmilk.jpeg"
 
     with engine_oltp.begin() as conn:
         conn.execute(text("""
@@ -499,9 +746,13 @@ def tambah_produk():
     return redirect(url_for("admin_panel"))
 
 
-@app.route("/admin/hapus-produk/<int:id_produk>")
+@app.route("/admin/hapus-produk/<int:id_produk>", methods=["POST"])
 @role_required("admin")
 def hapus_produk(id_produk):
+    if not validasi_csrf():
+        flash("Permintaan tidak valid atau sesi kedaluwarsa. Silakan muat ulang halaman.")
+        return redirect(url_for("admin_panel"))
+
     with engine_oltp.begin() as conn:
         conn.execute(text("DELETE FROM produk WHERE id_produk = :id"), {"id": id_produk})
     flash("Produk berhasil dihapus dari katalog.")

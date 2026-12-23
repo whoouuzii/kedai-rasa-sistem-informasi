@@ -4,3 +4,4 @@ venv/
 .env
 .vscode/
 database/*.db
+.secret_key

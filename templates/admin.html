@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <title>Panel Admin Terpadu - Kedai Rasa</title>
-    <link rel="icon" type="image/png" href="{{ url_for('static', filename='img/logo.jpg') }}">
+    <link rel="icon" type="image/jpeg" href="{{ url_for('static', filename='img/logo.jpg') }}">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
 </head>
 <body style="background-color: #FAF6F0;">
@@ -33,6 +33,7 @@
             <h3 class="fw-bold text-success mb-0">Rp {{ "{:,.0f}".format(total_uang_masuk).replace(",", ".") }}</h3>
         </div>
         <form action="/run-etl" method="POST">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <button type="submit" class="btn btn-dark px-4 py-2 fw-bold">Jalankan ETL & Update Data Warehouse →</button>
         </form>
     </div>
@@ -103,18 +104,34 @@
                                 </td>
                                 <td>
                                     <div class="d-flex flex-nowrap align-items-center gap-1">
-                                        <a href="/admin/status/{{ p.id_pesanan }}/Diproses" class="btn btn-sm btn-outline-primary p-1 d-inline-flex align-items-center justify-content-center" title="Diproses">
-                                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-                                        </a>
-                                        <a href="/admin/status/{{ p.id_pesanan }}/Selesai Dibuat" class="btn btn-sm btn-outline-info text-dark p-1 d-inline-flex align-items-center justify-content-center" title="Selesai Dibuat">
-                                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
-                                        </a>
-                                        <a href="/admin/status/{{ p.id_pesanan }}/Pesanan Selesai" class="btn btn-sm btn-success p-1 d-inline-flex align-items-center justify-content-center" title="Pesanan Selesai">
-                                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
-                                        </a>
-                                        <a href="/admin/status/{{ p.id_pesanan }}/Dibatalkan" class="btn btn-sm btn-outline-danger p-1 d-inline-flex align-items-center justify-content-center" title="Dibatalkan">
-                                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>
-                                        </a>
+                                        <form action="{{ url_for('update_status', id_pesanan=p.id_pesanan) }}" method="POST" class="d-inline m-0">
+                                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                            <input type="hidden" name="status_baru" value="Diproses">
+                                            <button type="submit" class="btn btn-sm btn-outline-primary p-1 d-inline-flex align-items-center justify-content-center" title="Diproses">
+                                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                                            </button>
+                                        </form>
+                                        <form action="{{ url_for('update_status', id_pesanan=p.id_pesanan) }}" method="POST" class="d-inline m-0">
+                                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                            <input type="hidden" name="status_baru" value="Selesai Dibuat">
+                                            <button type="submit" class="btn btn-sm btn-outline-info text-dark p-1 d-inline-flex align-items-center justify-content-center" title="Selesai Dibuat">
+                                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
+                                            </button>
+                                        </form>
+                                        <form action="{{ url_for('update_status', id_pesanan=p.id_pesanan) }}" method="POST" class="d-inline m-0">
+                                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                            <input type="hidden" name="status_baru" value="Pesanan Selesai">
+                                            <button type="submit" class="btn btn-sm btn-success p-1 d-inline-flex align-items-center justify-content-center" title="Pesanan Selesai">
+                                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+                                            </button>
+                                        </form>
+                                        <form action="{{ url_for('update_status', id_pesanan=p.id_pesanan) }}" method="POST" class="d-inline m-0">
+                                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                            <input type="hidden" name="status_baru" value="Dibatalkan">
+                                            <button type="submit" class="btn btn-sm btn-outline-danger p-1 d-inline-flex align-items-center justify-content-center" title="Dibatalkan">
+                                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>
+                                            </button>
+                                        </form>
                                     </div>
                                 </td>
                             </tr>
@@ -133,6 +150,7 @@
                 <h5 class="fw-bold mb-1">Pengaturan Jadwal Batch PO</h5>
                 <small class="text-muted mb-3 d-block">Pemberitahuan PO akan otomatis hilang dari halaman pelanggan saat sudah memasuki atau melewati Tanggal Hari H.</small>
                 <form method="POST" action="/admin/update-po">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <div class="mb-3">
                         <label class="form-label small fw-semibold">Nama Batch</label>
                         <input type="text" name="nama_batch" class="form-control" value="{{ batch.nama_batch }}" required>
@@ -161,6 +179,7 @@
                     <div class="card border-0 shadow-sm p-4">
                         <h5 class="fw-bold mb-3">Tambah Menu Baru</h5>
                         <form method="POST" action="/admin/tambah-produk" enctype="multipart/form-data">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                             <div class="mb-2">
                                 <label class="form-label small fw-semibold">Nama Produk</label>
                                 <input type="text" name="nama_produk" class="form-control" required>
@@ -172,7 +191,7 @@
                                     <option value="Makanan">Makanan</option>
                                 </select>
                             </div>
-                            
+
                             <div class="row g-2 mb-2">
                                 <div class="col-6">
                                     <label class="form-label small fw-semibold">Harga Jual (Rp)</label>
@@ -242,8 +261,12 @@
                                         <td>Rp {{ "{:,.0f}".format(p.harga_jual).replace(",", ".") }}</td>
                                         <td>Rp {{ "{:,.0f}".format(p.harga_modal).replace(",", ".") }}</td>
                                         <td>
-                                            <a href="/admin/hapus-produk/{{ p.id_produk }}" class="btn btn-sm btn-outline-danger"
-                                               onclick="return confirm('Hapus produk {{ p.nama_produk }}?')">Hapus</a>
+                                            <form action="{{ url_for('hapus_produk', id_produk=p.id_produk) }}" method="POST" class="d-inline m-0"
+                                                  data-nama="{{ p.nama_produk }}"
+                                                  onsubmit="return confirm('Hapus produk ' + this.dataset.nama + '?');">
+                                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                                <button type="submit" class="btn btn-sm btn-outline-danger">Hapus</button>
+                                            </form>
                                         </td>
                                     </tr>
                                     {% endfor %}

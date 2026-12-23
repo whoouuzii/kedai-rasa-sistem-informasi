@@ -1,5 +1,8 @@
 import os
+import re
+import getpass
 import sqlite3
+from werkzeug.security import generate_password_hash
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DB_DIR = os.path.join(BASE_DIR, "database")
@@ -79,39 +82,43 @@ def init_oltp():
             VALUES (1, 'Batch #8', 'Pengiriman Jumat Ini', 20, 1, '2026-12-18')
         """)
 
-    # Isi data awal produk jika masih kosong
+    # Isi data awal produk jika masih kosong (pakai file .jpeg terbaru)
     cur.execute("SELECT COUNT(*) FROM produk")
     if cur.fetchone()[0] == 0:
         produk_awal = [
             (1, 'Nesmilk', 'Minuman', 'Perpaduan antara kopi dengan susu yang membuat rasa kopi menjadi lebih creamy dan nikmat',
-             '100% Biji Kopi Arabika-Robusta Lokal Kurasi, Susu UHT Full Cream, Gula Aren Organik, Es Batu Kristal.', 10000, 4500, 1, 'nesmilk.jpg'),
+             '100% Biji Kopi Arabika-Robusta Lokal Kurasi, Susu UHT Full Cream, Gula Aren Organik, Es Batu Kristal.', 10000, 4500, 1, 'nesmilk.jpeg'),
             (2, 'Nana Crispy Coklat', 'Makanan', 'Pisang renyah luar dalam dengan lumeran sauce cokelat manis melimpah',
-             'Pisang Kepok Pilihan, Tepung Crispy Rahasia Kedai Rasa, Glaze Cokelat Belgia Lumer, Taburan Crumble Cokelat.', 15000, 7000, 0, 'nana_coklat.jpg'),
+             'Pisang Kepok Pilihan, Tepung Crispy Rahasia Kedai Rasa, Glaze Cokelat Belgia Lumer, Taburan Crumble Cokelat.', 15000, 7000, 0, 'pisang.jpeg'),
             (3, 'Nana Crispy Strawberry', 'Makanan', 'Pisang goreng balut tepung crispy disiram glazur rasa strawberry yang segar',
-             'Pisang Kepok Pilihan, Tepung Crispy Renyah, Glaze Stroberi Segar, Potongan Buah Stroberi Kering.', 15000, 7000, 0, 'nana_strawberry.jpg'),
+             'Pisang Kepok Pilihan, Tepung Crispy Renyah, Glaze Stroberi Segar, Potongan Buah Stroberi Kering.', 15000, 7000, 0, 'stpsg.jpeg'),
             (4, 'Nana Crispy Tiramisu', 'Makanan', 'Renyahnya pisang berpadu lezatnya rasa tiramisu khas cafe',
-             'Pisang Kepok Pilihan, Tepung Crispy Renyah, Krim Keju Mascarpone Tiramisu, Bubuk Kakao.', 15000, 7500, 0, 'nana_tiramisu.jpg'),
+             'Pisang Kepok Pilihan, Tepung Crispy Renyah, Krim Keju Mascarpone Tiramisu, Bubuk Kakao.', 15000, 7500, 0, 'pisang.jpeg'),
         ]
         cur.executemany("""
             INSERT INTO produk (id_produk, nama_produk, kategori, deskripsi, komposisi, harga_jual, harga_modal, is_best_seller, gambar)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         """, produk_awal)
 
-    # Isi data awal users jika masih kosong
-    cur.execute("SELECT COUNT(*) FROM users")
+    # Migrasi aman: ganti nama file foto lama (.jpg) ke foto baru (.jpeg) pada DB yang sudah ada
+    migrasi_gambar = [
+        ("nesmilk.jpeg", "nesmilk.jpg"),
+        ("pisang.jpeg", "nana_coklat.jpg"),
+        ("stpsg.jpeg", "nana_strawberry.jpg"),
+        ("pisang.jpeg", "nana_tiramisu.jpg"),
+    ]
+    cur.executemany("UPDATE produk SET gambar = ? WHERE gambar = ?", migrasi_gambar)
+
+    # Buat akun admin pertama HANYA lewat variabel lingkungan (tanpa password/data asli di repo)
+    cur.execute("SELECT COUNT(*) FROM users WHERE role = 'admin'")
     if cur.fetchone()[0] == 0:
-        users_awal = [
-            (1, 'Owner Kedai Rasa', 'admin',
-             'scrypt:32768:8:1$HT7x65g7KfW2u5sX$ec6949a461df0f8c585a92cb932c75d472bb46e416181ebcb4319976e6f8a9d41ae830bb06fbd7137fb0289731450588c64919a1439f2fb3c7d035f9239d33e1',
-             '081234567890', None, 'admin'),
-            (4, 'Muhammad Fauzi Saftari', 'fzsftr',
-             'scrypt:32768:8:1$VXQ97RoFWOlH8svB$9d4ca18b3008298e92f115b77dbc7f0ff2705f0092964def08913922057ac20aef1d9f44f62fb34307bfaea268bc9f52c6fcd19b7e0173e2f8d7848b73be136c',
-             '085780786372', None, 'pelanggan'),
-        ]
-        cur.executemany("""
-            INSERT INTO users (id_user, nama_lengkap, username, password, no_telepon, alamat_tersimpan, role)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
-        """, users_awal)
+        admin_pw = os.getenv("ADMIN_INIT_PASSWORD")
+        if admin_pw:
+            cur.execute("""
+                INSERT INTO users (nama_lengkap, username, password, no_telepon, role)
+                VALUES (?, ?, ?, ?, 'admin')
+            """, ("Owner Kedai Rasa", os.getenv("ADMIN_INIT_USERNAME", "admin"),
+                  generate_password_hash(admin_pw), os.getenv("ADMIN_INIT_PHONE", "-")))
 
     conn.commit()
     conn.close()
@@ -157,7 +164,31 @@ def init_dw():
     conn.close()
 
 
+def setup_admin_interaktif():
+    conn = sqlite3.connect(OLTP_PATH)
+    cur = conn.cursor()
+    cur.execute("SELECT COUNT(*) FROM users WHERE role = 'admin'")
+    ada_admin = cur.fetchone()[0] > 0
+
+    if not ada_admin:
+        print("\nBelum ada akun admin di database.")
+        username = input("Username admin baru (default: admin): ").strip() or "admin"
+        while True:
+            pw = getpass.getpass("Password admin baru (min. 8 karakter, ada huruf besar & angka): ")
+            if len(pw) >= 8 and re.search(r"[A-Z]", pw) and re.search(r"[0-9]", pw):
+                break
+            print("Password belum memenuhi syarat keamanan.")
+        cur.execute("""
+            INSERT INTO users (nama_lengkap, username, password, no_telepon, role)
+            VALUES (?, ?, ?, '-', 'admin')
+        """, ("Owner Kedai Rasa", username, generate_password_hash(pw)))
+        conn.commit()
+        print(f"Akun admin '{username}' berhasil dibuat.")
+    conn.close()
+
+
 if __name__ == "__main__":
     init_oltp()
     init_dw()
+    setup_admin_interaktif()
     print(f"Database SQLite siap di:\n- {OLTP_PATH}\n- {DW_PATH}")
