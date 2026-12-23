@@ -6,7 +6,7 @@
     <title>Kedai Teman Rasa - Pre-Order Kopi & Snack</title>
     <link
       rel="icon"
-      type="image/png"
+      type="image/jpeg"
       href="{{ url_for('static', filename='img/logo.jpg') }}"
     />
     <link
@@ -411,7 +411,7 @@
       </div>
     </section>
 
-    <!-- FOOTER -->
+    <!-- FOOTER (OTOMATIS MENGIKUTI PROFIL ADMIN) -->
     <footer class="footer-custom">
       <div
         class="container d-flex justify-content-center align-items-center gap-4"
@@ -435,6 +435,7 @@
           </svg>
           Kedai Teman Rasa
         </span>
+        {% if nomor_admin %}
         <span class="d-flex align-items-center gap-2">
           <svg
             width="18"
@@ -450,8 +451,9 @@
               d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"
             />
           </svg>
-          0812345678911
+          {{ nomor_admin }}
         </span>
+        {% endif %}
       </div>
     </footer>
 
@@ -545,7 +547,10 @@
     <!-- MODAL PILIH VARIAN -->
     <div class="modal fade" id="varianModal" tabindex="-1">
       <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content" style="background-color: #faf6f0">
+        <div
+          class="modal-content"
+          style="background-color: #faf6f0; border-radius: 16px"
+        >
           <div class="modal-header border-0">
             <h5 class="modal-title fw-bold" id="modalNamaProduk">
               Pilih Racikan
@@ -587,11 +592,15 @@
                 max="{{ sisa_slot if sisa_slot > 0 else 1 }}"
               />
             </div>
+            <div
+              id="varianError"
+              class="alert alert-danger py-2 small mt-3 mb-0 d-none"
+            ></div>
           </div>
           <div class="modal-footer border-0">
             <button
               type="button"
-              class="btn btn-brown w-100 py-2"
+              class="btn btn-brown w-100 py-2 fw-bold"
               onclick="tambahKeKeranjang()"
             >
               Tambah ke Keranjang
@@ -702,9 +711,7 @@
                 class="form-control form-control-sm"
                 rows="2"
                 placeholder="Masukkan alamat lengkap pengiriman"
-              >
-{% if daftar_alamat %}{{ daftar_alamat[0] }}{% endif %}</textarea
-              >
+              >{% if daftar_alamat %}{{ daftar_alamat[0] }}{% endif %}</textarea>
             </div>
 
             <div class="mb-2">
@@ -743,6 +750,7 @@
         {% elif session.get('user_id') %}
         <button
           type="button"
+          id="btnKirimPesanan"
           class="btn btn-brown w-100 py-3 fw-bold mt-4"
           onclick="kirimPesanan()"
         >
@@ -758,6 +766,274 @@
       </div>
     </div>
 
+    <!-- MODAL KONFIRMASI PESANAN & PEMBAYARAN -->
+    <div
+      class="modal fade"
+      id="modalKonfirmasiPesan"
+      tabindex="-1"
+      aria-hidden="true"
+    >
+      <div class="modal-dialog modal-dialog-centered" style="max-width: 440px">
+        <div
+          class="modal-content border-0 shadow-lg overflow-hidden"
+          style="border-radius: 18px; background-color: #faf6f0"
+        >
+          <div
+            class="modal-header border-0 text-white py-3 px-4"
+            style="background-color: #36281e"
+          >
+            <div>
+              <h5 class="modal-title fw-bold mb-0">
+                Konfirmasi Pesanan & Pembayaran
+              </h5>
+              <small class="opacity-75"
+                >Pastikan data & menu sudah benar sebelum dikirim</small
+              >
+            </div>
+            <button
+              type="button"
+              class="btn-close btn-close-white"
+              onclick="kembaliKeKeranjang()"
+            ></button>
+          </div>
+          <div class="modal-body p-4">
+            <div class="bg-white rounded-3 border p-3 mb-3 small">
+              <div
+                class="fw-bold text-uppercase text-muted mb-2"
+                style="font-size: 11px"
+              >
+                Ringkasan Menu
+              </div>
+              <div id="konfirmasiItemList" class="mb-2"></div>
+              <div class="d-flex justify-content-between pt-2 border-top fs-6">
+                <span class="fw-semibold">Total Pembayaran</span>
+                <strong class="text-success" id="konfirmasiTotal">Rp 0</strong>
+              </div>
+            </div>
+
+            <div class="bg-white rounded-3 border p-3 mb-3 small">
+              <div
+                class="d-flex justify-content-between py-1 border-bottom gap-2"
+              >
+                <span class="text-muted">Penerima</span>
+                <strong class="text-end" id="konfirmasiNama">-</strong>
+              </div>
+              <div
+                class="d-flex justify-content-between py-1 border-bottom gap-2"
+              >
+                <span class="text-muted">No. Telepon</span>
+                <strong class="text-end" id="konfirmasiTelp">-</strong>
+              </div>
+              <div
+                class="d-flex justify-content-between py-1 border-bottom gap-2"
+              >
+                <span class="text-muted">Pengantaran</span>
+                <strong class="text-end" id="konfirmasiAntar">-</strong>
+              </div>
+              <div class="py-1 border-bottom d-none" id="wrapKonfirmasiAlamat">
+                <div class="text-muted">Alamat Pengantaran</div>
+                <strong id="konfirmasiAlamat">-</strong>
+              </div>
+              <div
+                class="d-flex justify-content-between py-1 border-bottom gap-2"
+              >
+                <span class="text-muted">Metode Bayar</span>
+                <strong>Tunai (Cash)</strong>
+              </div>
+              <div class="pt-1 d-none" id="wrapKonfirmasiCatatan">
+                <div class="text-muted">Catatan</div>
+                <strong id="konfirmasiCatatan">-</strong>
+              </div>
+            </div>
+
+            <div
+              class="rounded-3 p-3 small mb-3"
+              style="
+                background-color: #fef3c7;
+                border: 1px solid #f59e0b;
+                color: #92400e;
+              "
+            >
+              <strong>Perhatian:</strong> Pembayaran dilakukan secara
+              <strong>tunai</strong> saat pesanan diterima/diambil.
+            </div>
+
+            <div class="d-grid gap-2">
+              <button
+                type="button"
+                id="btnKonfirmasiKirim"
+                class="btn text-white fw-bold py-2"
+                style="background-color: #36281e; border-radius: 10px"
+                onclick="prosesKirimPesanan()"
+              >
+                Ya, Konfirmasi & Pesan
+              </button>
+              <button
+                type="button"
+                class="btn btn-outline-secondary fw-semibold py-2"
+                style="border-radius: 10px"
+                onclick="kembaliKeKeranjang()"
+              >
+                Periksa Lagi
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL KONFIRMASI PESANAN BERHASIL -->
+    <div
+      class="modal fade"
+      id="modalPesananBerhasil"
+      tabindex="-1"
+      aria-hidden="true"
+    >
+      <div class="modal-dialog modal-dialog-centered" style="max-width: 420px">
+        <div
+          class="modal-content border-0 shadow-lg overflow-hidden"
+          style="border-radius: 18px; background-color: #faf6f0"
+        >
+          <div
+            class="modal-header border-0 text-white justify-content-center py-4"
+            style="background-color: #36281e"
+          >
+            <div class="text-center">
+              <div
+                class="mx-auto mb-2 d-flex align-items-center justify-content-center rounded-circle"
+                style="
+                  width: 58px;
+                  height: 58px;
+                  background-color: #d1fae5;
+                  color: #065f46;
+                "
+              >
+                <svg
+                  width="30"
+                  height="30"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2.8"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <polyline points="20 6 9 17 4 12"></polyline>
+                </svg>
+              </div>
+              <h5 class="fw-bold mb-1">Pesanan Berhasil Masuk!</h5>
+              <span
+                class="badge rounded-pill px-3 py-1"
+                style="background-color: #faf6f0; color: #36281e"
+              >
+                ID Pesanan #<span id="suksesIdPesanan">-</span>
+              </span>
+            </div>
+          </div>
+          <div class="modal-body p-4">
+            <div class="bg-white rounded-3 p-3 border mb-3 small">
+              <div class="d-flex justify-content-between py-1 border-bottom">
+                <span class="text-muted">Nama Penerima</span>
+                <strong id="suksesNama">-</strong>
+              </div>
+              <div class="d-flex justify-content-between py-1 border-bottom">
+                <span class="text-muted">Pengantaran</span>
+                <strong id="suksesAntar">-</strong>
+              </div>
+              <div class="d-flex justify-content-between py-1 border-bottom">
+                <span class="text-muted">Pembayaran</span>
+                <strong>Tunai (Cash)</strong>
+              </div>
+              <div class="d-flex justify-content-between pt-2 fs-6">
+                <span class="fw-semibold">Total Tagihan</span>
+                <strong class="text-success" id="suksesTotal">Rp 0</strong>
+              </div>
+            </div>
+            <p class="small text-muted text-center mb-3">
+              Siapkan pembayaran tunai saat pesanan diterima/diambil. Status
+              pesanan dapat dipantau di halaman
+              <strong>Riwayat Pesanan</strong>.
+            </p>
+            <div class="d-grid gap-2">
+              <a
+                href="/riwayat"
+                class="btn text-white fw-bold py-2"
+                style="background-color: #36281e; border-radius: 10px"
+              >
+                Lihat Riwayat Pesanan
+              </a>
+              <button
+                type="button"
+                class="btn btn-outline-secondary fw-semibold py-2"
+                style="border-radius: 10px"
+                data-bs-dismiss="modal"
+              >
+                Kembali ke Menu
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL NOTIFIKASI GAGAL / VALIDASI -->
+    <div
+      class="modal fade"
+      id="modalNotifPesan"
+      tabindex="-1"
+      aria-hidden="true"
+    >
+      <div class="modal-dialog modal-dialog-centered" style="max-width: 380px">
+        <div
+          class="modal-content border-0 shadow"
+          style="border-radius: 16px; background-color: #faf6f0"
+        >
+          <div class="modal-body text-center p-4">
+            <div
+              class="mx-auto mb-2 d-flex align-items-center justify-content-center rounded-circle"
+              style="
+                width: 48px;
+                height: 48px;
+                background-color: #fee2e2;
+                color: #991b1b;
+              "
+            >
+              <svg
+                width="24"
+                height="24"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.5"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <circle cx="12" cy="12" r="10"></circle>
+                <line x1="12" y1="8" x2="12" y2="12"></line>
+                <line x1="12" y1="16" x2="12.01" y2="16"></line>
+              </svg>
+            </div>
+            <h6
+              class="fw-bold mb-1"
+              id="judulNotifPesan"
+              style="color: #36281e"
+            >
+              Pesanan Belum Dapat Diproses
+            </h6>
+            <p class="small text-muted mb-3" id="isiNotifPesan">-</p>
+            <button
+              type="button"
+              class="btn text-white px-4 fw-semibold"
+              style="background-color: #36281e; border-radius: 10px"
+              data-bs-dismiss="modal"
+            >
+              Mengerti
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
     <script>
       const PO_BUKA = document.body.dataset.poBuka === "true";
@@ -767,23 +1043,32 @@
       const STORAGE_KEY = "kedai_rasa_cart_user_" + USER_ID;
 
       let keranjang = [];
+      let pendingPayload = null;
+
       const modalVarian = new bootstrap.Modal(
         document.getElementById("varianModal"),
       );
       const modalDetail = new bootstrap.Modal(
         document.getElementById("detailModal"),
       );
+      const modalKonfirmasiEl = document.getElementById("modalKonfirmasiPesan");
+      const modalKonfirmasi = new bootstrap.Modal(modalKonfirmasiEl);
+      const modalSuksesEl = document.getElementById("modalPesananBerhasil");
+      const modalSukses = new bootstrap.Modal(modalSuksesEl);
+      const modalNotif = new bootstrap.Modal(
+        document.getElementById("modalNotifPesan"),
+      );
+
+      function tampilkanNotif(pesan, judul = "Pesanan Belum Dapat Diproses") {
+        document.getElementById("judulNotifPesan").textContent = judul;
+        document.getElementById("isiNotifPesan").textContent = pesan;
+        modalNotif.show();
+      }
 
       function toggleAlamatDelivery() {
         const metode = document.getElementById("custAntar").value;
         const wrap = document.getElementById("wrapAlamatDelivery");
-        const inputAlamat = document.getElementById("custAlamat");
-        if (metode === "Pickup") {
-          wrap.style.display = "none";
-          inputAlamat.value = "";
-        } else {
-          wrap.style.display = "block";
-        }
+        wrap.style.display = metode === "Pickup" ? "none" : "block";
       }
 
       function pakaiAlamatTersimpan(val) {
@@ -897,6 +1182,8 @@
         document.getElementById("modalNamaProduk").innerText = btn.dataset.nama;
         document.getElementById("modalHargaProduk").value = btn.dataset.harga;
         document.getElementById("pilihQty").value = 1;
+        document.getElementById("varianError").classList.add("d-none");
+        document.getElementById("varianError").textContent = "";
         document.getElementById("opsiMinumanWrap").style.display =
           btn.dataset.kategori === "Minuman" ? "block" : "none";
         modalVarian.show();
@@ -909,6 +1196,7 @@
           document.getElementById("modalHargaProduk").value,
         );
         const qty = parseInt(document.getElementById("pilihQty").value);
+        const errBox = document.getElementById("varianError");
         const isMinuman =
           document.getElementById("opsiMinumanWrap").style.display !== "none";
         const gula = isMinuman
@@ -916,15 +1204,23 @@
           : "-";
         const es = isMinuman ? document.getElementById("pilihEs").value : "-";
 
-        const totalSaatIni = keranjang.reduce((sum, item) => sum + item.qty, 0);
-        if (totalSaatIni + qty > SISA_SLOT) {
-          alert(
-            "Jumlah melebihi sisa slot PO yang tersedia (" +
-              SISA_SLOT +
-              " item).",
-          );
+        if (isNaN(qty) || qty < 1) {
+          errBox.textContent = "Jumlah pesanan minimal 1 item.";
+          errBox.classList.remove("d-none");
           return;
         }
+
+        const totalSaatIni = keranjang.reduce((sum, item) => sum + item.qty, 0);
+        if (totalSaatIni + qty > SISA_SLOT) {
+          errBox.textContent =
+            "Jumlah melebihi sisa slot PO yang tersedia (" +
+            SISA_SLOT +
+            " item).";
+          errBox.classList.remove("d-none");
+          return;
+        }
+
+        errBox.classList.add("d-none");
 
         const existingIndex = keranjang.findIndex(
           (i) =>
@@ -951,7 +1247,10 @@
       function ubahQty(index, delta) {
         const totalSaatIni = keranjang.reduce((sum, item) => sum + item.qty, 0);
         if (delta > 0 && totalSaatIni + delta > SISA_SLOT) {
-          alert("Kuota maksimal PO hanya tersisa " + SISA_SLOT + " item.");
+          tampilkanNotif(
+            "Kuota maksimal PO hanya tersisa " + SISA_SLOT + " item.",
+            "Batas Kuota PO",
+          );
           return;
         }
         keranjang[index].qty += delta;
@@ -973,75 +1272,245 @@
           return;
         }
 
-        let html = "";
+        container.innerHTML = "";
         let total = 0;
         let totalItem = 0;
 
         keranjang.forEach((item, idx) => {
           total += item.harga * item.qty;
           totalItem += item.qty;
-          html += `
-            <div class="bg-white p-2 rounded-3 border mb-2 d-flex justify-content-between align-items-center">
-                <div>
-                    <div class="fw-bold small">${item.nama}</div>
-                    <div class="text-muted" style="font-size: 11px;">${item.varian_gula} | ${item.varian_es}</div>
-                    <div class="fw-semibold small">Rp. ${(item.harga * item.qty).toLocaleString("id-ID")}</div>
-                </div>
-                <div class="d-flex align-items-center gap-2">
-                    <button type="button" class="btn btn-sm btn-brown px-2 py-0" onclick="ubahQty(${idx}, -1)">-</button>
-                    <span class="small fw-bold">${item.qty}</span>
-                    <button type="button" class="btn btn-sm btn-brown px-2 py-0" onclick="ubahQty(${idx}, 1)">+</button>
-                </div>
-            </div>`;
+
+          const card = document.createElement("div");
+          card.className =
+            "bg-white p-2 rounded-3 border mb-2 d-flex justify-content-between align-items-center";
+
+          const left = document.createElement("div");
+          const namaEl = document.createElement("div");
+          namaEl.className = "fw-bold small";
+          namaEl.textContent = item.nama;
+          const varianEl = document.createElement("div");
+          varianEl.className = "text-muted";
+          varianEl.style.fontSize = "11px";
+          varianEl.textContent = `${item.varian_gula} | ${item.varian_es}`;
+          const hargaEl = document.createElement("div");
+          hargaEl.className = "fw-semibold small";
+          hargaEl.textContent =
+            "Rp. " + (item.harga * item.qty).toLocaleString("id-ID");
+          left.append(namaEl, varianEl, hargaEl);
+
+          const right = document.createElement("div");
+          right.className = "d-flex align-items-center gap-2";
+          const btnMinus = document.createElement("button");
+          btnMinus.type = "button";
+          btnMinus.className = "btn btn-sm btn-brown px-2 py-0";
+          btnMinus.textContent = "-";
+          btnMinus.onclick = () => ubahQty(idx, -1);
+
+          const qtyEl = document.createElement("span");
+          qtyEl.className = "small fw-bold";
+          qtyEl.textContent = item.qty;
+
+          const btnPlus = document.createElement("button");
+          btnPlus.type = "button";
+          btnPlus.className = "btn btn-sm btn-brown px-2 py-0";
+          btnPlus.textContent = "+";
+          btnPlus.onclick = () => ubahQty(idx, 1);
+
+          right.append(btnMinus, qtyEl, btnPlus);
+          card.append(left, right);
+          container.appendChild(card);
         });
 
-        container.innerHTML = html;
         badge.innerText = totalItem;
         totalEl.innerText = "Rp. " + total.toLocaleString("id-ID");
       }
 
-      async function kirimPesanan() {
+      function kirimPesanan() {
         const nama = document.getElementById("custNama").value.trim();
         const telp = document.getElementById("custTelp").value.trim();
         const antar = document.getElementById("custAntar").value;
         const alamat = document.getElementById("custAlamat").value.trim();
+        const catatan = document.getElementById("custCatatan").value.trim();
 
         if (keranjang.length === 0) {
-          alert("Keranjang pesanan masih kosong.");
+          tampilkanNotif("Keranjang pesanan masih kosong.");
           return;
         }
         if (!nama || !telp) {
-          alert("Nama dan Nomor Telepon wajib diisi!");
+          tampilkanNotif("Nama dan Nomor Telepon wajib diisi!");
           return;
         }
         if (antar === "Delivery" && !alamat) {
-          alert("Alamat pengantaran wajib diisi untuk metode Delivery!");
+          tampilkanNotif(
+            "Alamat pengantaran wajib diisi untuk metode Delivery!",
+          );
           return;
         }
 
-        const payload = {
+        pendingPayload = {
           nama,
           no_telepon: telp,
           metode_pengantaran: antar,
           alamat_pengantaran: antar === "Delivery" ? alamat : "",
-          catatan: document.getElementById("custCatatan").value.trim(),
-          items: keranjang,
+          catatan,
+          items: keranjang.map((item) => ({ ...item })),
         };
 
-        const res = await fetch("/checkout", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
+        const itemListEl = document.getElementById("konfirmasiItemList");
+        itemListEl.innerHTML = "";
+        let totalLokal = 0;
+
+        pendingPayload.items.forEach((item) => {
+          const sub = item.harga * item.qty;
+          totalLokal += sub;
+
+          const row = document.createElement("div");
+          row.className =
+            "d-flex justify-content-between align-items-start gap-2 mb-1";
+
+          const left = document.createElement("div");
+          const title = document.createElement("div");
+          title.className = "fw-semibold";
+          title.textContent = `${item.qty}x ${item.nama}`;
+          left.appendChild(title);
+
+          if (item.varian_gula !== "-" || item.varian_es !== "-") {
+            const subVarian = document.createElement("div");
+            subVarian.className = "text-muted";
+            subVarian.style.fontSize = "11px";
+            subVarian.textContent = `${item.varian_gula} | ${item.varian_es}`;
+            left.appendChild(subVarian);
+          }
+
+          const right = document.createElement("div");
+          right.className = "fw-semibold text-nowrap";
+          right.textContent = "Rp " + sub.toLocaleString("id-ID");
+
+          row.append(left, right);
+          itemListEl.appendChild(row);
         });
-        const hasil = await res.json();
-        if (hasil.status === "success") {
-          alert(
-            "Pesanan Tunai berhasil masuk! ID Pesanan: #" + hasil.id_pesanan,
-          );
-          kosongkanKeranjang();
-          location.reload();
+
+        document.getElementById("konfirmasiTotal").textContent =
+          "Rp " + totalLokal.toLocaleString("id-ID");
+        document.getElementById("konfirmasiNama").textContent = nama;
+        document.getElementById("konfirmasiTelp").textContent = telp;
+        document.getElementById("konfirmasiAntar").textContent =
+          antar === "Pickup" ? "Pickup (Ambil di Kedai)" : "Delivery";
+
+        const wrapAlamat = document.getElementById("wrapKonfirmasiAlamat");
+        if (antar === "Delivery") {
+          document.getElementById("konfirmasiAlamat").textContent = alamat;
+          wrapAlamat.classList.remove("d-none");
         } else {
-          alert(hasil.message || "Gagal mengirim pesanan.");
+          wrapAlamat.classList.add("d-none");
+        }
+
+        const wrapCatatan = document.getElementById("wrapKonfirmasiCatatan");
+        if (catatan) {
+          document.getElementById("konfirmasiCatatan").textContent = catatan;
+          wrapCatatan.classList.remove("d-none");
+        } else {
+          wrapCatatan.classList.add("d-none");
+        }
+
+        const cartDrawerEl = document.getElementById("cartDrawer");
+        const drawerInst = bootstrap.Offcanvas.getOrCreateInstance(cartDrawerEl);
+        if (cartDrawerEl.classList.contains("show")) {
+          cartDrawerEl.addEventListener(
+            "hidden.bs.offcanvas",
+            () => modalKonfirmasi.show(),
+            { once: true },
+          );
+          drawerInst.hide();
+        } else {
+          modalKonfirmasi.show();
+        }
+      }
+
+      function kembaliKeKeranjang() {
+        modalKonfirmasiEl.addEventListener(
+          "hidden.bs.modal",
+          () => {
+            const cartDrawerEl = document.getElementById("cartDrawer");
+            bootstrap.Offcanvas.getOrCreateInstance(cartDrawerEl).show();
+          },
+          { once: true },
+        );
+        modalKonfirmasi.hide();
+      }
+
+      async function prosesKirimPesanan() {
+        if (!pendingPayload) return;
+
+        const btn = document.getElementById("btnKonfirmasiKirim");
+        const teksAsli = btn.innerText;
+        btn.disabled = true;
+        btn.innerText = "Memproses...";
+
+        const totalLokal = pendingPayload.items.reduce(
+          (sum, item) => sum + item.harga * item.qty,
+          0,
+        );
+        const namaLokal = pendingPayload.nama;
+        const antarLokal = pendingPayload.metode_pengantaran;
+
+        try {
+          const res = await fetch("/checkout", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(pendingPayload),
+          });
+          const hasil = await res.json();
+
+          if (hasil.status === "success") {
+            const totalFinal =
+              hasil.total_bayar !== undefined ? hasil.total_bayar : totalLokal;
+            document.getElementById("suksesIdPesanan").textContent =
+              hasil.id_pesanan;
+            document.getElementById("suksesNama").textContent =
+              hasil.nama_pelanggan || namaLokal;
+            document.getElementById("suksesAntar").textContent =
+              hasil.metode_pengantaran || antarLokal;
+            document.getElementById("suksesTotal").textContent =
+              "Rp " + Number(totalFinal).toLocaleString("id-ID");
+
+            pendingPayload = null;
+            kosongkanKeranjang();
+
+            modalKonfirmasiEl.addEventListener(
+              "hidden.bs.modal",
+              () => {
+                modalSuksesEl.addEventListener(
+                  "hidden.bs.modal",
+                  () => location.reload(),
+                  { once: true },
+                );
+                modalSukses.show();
+              },
+              { once: true },
+            );
+            modalKonfirmasi.hide();
+          } else {
+            modalKonfirmasiEl.addEventListener(
+              "hidden.bs.modal",
+              () => tampilkanNotif(hasil.message || "Gagal mengirim pesanan."),
+              { once: true },
+            );
+            modalKonfirmasi.hide();
+          }
+        } catch (err) {
+          modalKonfirmasiEl.addEventListener(
+            "hidden.bs.modal",
+            () =>
+              tampilkanNotif(
+                "Koneksi gagal atau server sedang sibuk. Silakan coba beberapa saat lagi.",
+              ),
+            { once: true },
+          );
+          modalKonfirmasi.hide();
+        } finally {
+          btn.disabled = false;
+          btn.innerText = teksAsli;
         }
       }
 

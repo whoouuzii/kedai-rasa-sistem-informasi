@@ -4,8 +4,10 @@ import json
 import time
 import secrets
 import sqlite3
+import hashlib
+from urllib.parse import quote
 from collections import defaultdict
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from functools import wraps
 from flask import Flask, render_template, request, redirect, url_for, flash, session
 from werkzeug.utils import secure_filename
@@ -54,9 +56,19 @@ ALLOWED_EXTENSIONS = {"png", "jpg", "jpeg", "webp", "gif"}
 DB_OLTP_PATH = os.path.join(BASE_DIR, "database", "kedai_rasa_oltp.db")
 DB_DW_PATH   = os.path.join(BASE_DIR, "database", "kedai_rasa_dw.db")
 
-# Pastikan file database SQLite, tabel, dan migrasi foto otomatis dijalankan saat startup
+# Pastikan file database SQLite, tabel, dan migrasi otomatis dijalankan saat startup
 init_oltp()
 init_dw()
+
+# Pastikan kolom alasan_batal tersedia pada tabel pesanan
+def pastikan_kolom_alasan_batal():
+    with sqlite3.connect(DB_OLTP_PATH) as c:
+        cols = [r[1] for r in c.execute("PRAGMA table_info(pesanan)").fetchall()]
+        if "alasan_batal" not in cols:
+            c.execute("ALTER TABLE pesanan ADD COLUMN alasan_batal TEXT")
+            c.commit()
+
+pastikan_kolom_alasan_batal()
 
 engine_oltp = create_engine(f"sqlite:///{DB_OLTP_PATH}", connect_args={"check_same_thread": False})
 engine_dw   = create_engine(f"sqlite:///{DB_DW_PATH}", connect_args={"check_same_thread": False})
@@ -65,6 +77,9 @@ engine_dw   = create_engine(f"sqlite:///{DB_DW_PATH}", connect_args={"check_same
 LOGIN_ATTEMPTS = defaultdict(list)
 MAX_LOGIN_ATTEMPTS = 5
 LOCKOUT_SECONDS = 300  # 5 menit
+
+# Batas waktu pelanggan dapat membatalkan pesanan sendiri (ubah ke 15 jika diinginkan)
+BATAS_BATAL_MENIT = 20
 
 VALID_USERNAME = re.compile(r"^[A-Za-z0-9_.-]{3,50}$")
 VALID_TELP = re.compile(r"^[0-9+\-\s]{8,20}$")
@@ -82,6 +97,19 @@ def validasi_csrf():
     token_session = session.get("csrf_token", "")
     token_form = request.form.get("csrf_token", "")
     return bool(token_session and token_form and secrets.compare_digest(token_session, token_form))
+
+
+def hash_reset_token(token):
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def format_wa_number(telp):
+    digits = re.sub(r"\D", "", telp or "")
+    if digits.startswith("0"):
+        return "62" + digits[1:]
+    if digits.startswith("8"):
+        return "62" + digits
+    return digits
 
 
 @app.context_processor
@@ -175,7 +203,7 @@ def role_required(*roles):
 
 
 # ==========================================
-# 1. AUTHENTICATION & KELOLA PROFIL
+# 1. AUTHENTICATION, PROFIL & LUPA KATA SANDI
 # ==========================================
 @app.route("/login", methods=["GET", "POST"])
 def login():
@@ -356,6 +384,122 @@ def kelola_profil():
     return render_template("profil.html", user=user_data)
 
 
+@app.route("/lupa-password")
+def lupa_password():
+    with engine_oltp.connect() as conn:
+        admin_telp = conn.execute(
+            text("SELECT no_telepon FROM users WHERE role = 'admin' ORDER BY id_user ASC LIMIT 1")
+        ).scalar()
+    wa_admin = format_wa_number(admin_telp)
+    pesan_wa = quote(
+        "Halo Admin Kedai Teman Rasa, saya lupa kata sandi akun pelanggan saya. "
+        "Mohon bantuan pengiriman link reset kata sandi."
+    )
+    wa_url = f"https://wa.me/{wa_admin}?text={pesan_wa}" if wa_admin else ""
+    return render_template("lupa_password.html", wa_url=wa_url)
+
+
+@app.route("/admin/buat-reset-link/<int:id_user>", methods=["POST"])
+@role_required("admin")
+def buat_reset_link(id_user):
+    if not validasi_csrf():
+        flash("Permintaan tidak valid atau sesi kedaluwarsa. Silakan muat ulang halaman.")
+        return redirect(url_for("admin_panel"))
+
+    with engine_oltp.connect() as conn:
+        user = conn.execute(
+            text("SELECT id_user, nama_lengkap, username, no_telepon FROM users WHERE id_user = :uid AND role = 'pelanggan'"),
+            {"uid": id_user}
+        ).mappings().first()
+
+    if not user:
+        flash("Akun pelanggan tidak ditemukan.")
+        return redirect(url_for("admin_panel"))
+
+    token = secrets.token_urlsafe(32)
+    token_hash = hash_reset_token(token)
+    expires_at = (datetime.now() + timedelta(minutes=30)).isoformat(timespec="seconds")
+
+    with engine_oltp.begin() as conn:
+        conn.execute(text("DELETE FROM password_reset_tokens WHERE id_user = :uid"), {"uid": id_user})
+        conn.execute(text("""
+            INSERT INTO password_reset_tokens (id_user, token_hash, expires_at, used)
+            VALUES (:uid, :th, :exp, 0)
+        """), {"uid": id_user, "th": token_hash, "exp": expires_at})
+
+    scheme = "https" if app.config.get("SESSION_COOKIE_SECURE") else None
+    reset_url = url_for("reset_password", token=token, _external=True, _scheme=scheme)
+    wa_digits = format_wa_number(user["no_telepon"])
+    pesan_wa = quote(
+        f"Halo {user['nama_lengkap']}, berikut link reset kata sandi akun Kedai Teman Rasa "
+        f"(username: {user['username']}). Link berlaku 30 menit & hanya sekali pakai:\n{reset_url}"
+    )
+    session["reset_link_info"] = {
+        "nama": user["nama_lengkap"],
+        "username": user["username"],
+        "url": reset_url,
+        "expires_at": expires_at.replace("T", " "),
+        "wa_url": f"https://wa.me/{wa_digits}?text={pesan_wa}" if wa_digits else "",
+    }
+    flash(f"Link reset untuk '{user['username']}' berhasil dibuat (berlaku 30 menit).")
+    return redirect(url_for("admin_panel"))
+
+
+@app.route("/reset-password/<token>", methods=["GET", "POST"])
+def reset_password(token):
+    token_hash = hash_reset_token(token)
+    with engine_oltp.connect() as conn:
+        data = conn.execute(text("""
+            SELECT t.id_token, t.id_user, t.expires_at, t.used, u.username, u.nama_lengkap
+            FROM password_reset_tokens t
+            JOIN users u ON t.id_user = u.id_user
+            WHERE t.token_hash = :th AND t.used = 0
+            LIMIT 1
+        """), {"th": token_hash}).mappings().first()
+
+    if not data or datetime.now() > datetime.fromisoformat(data["expires_at"]):
+        flash("Link reset kata sandi tidak valid atau sudah kedaluwarsa. Silakan minta link baru ke Admin.")
+        return redirect(url_for("login"))
+
+    if request.method == "POST":
+        if not validasi_csrf():
+            flash("Sesi formulir kedaluwarsa. Silakan muat ulang halaman dan coba lagi.")
+            return redirect(url_for("reset_password", token=token))
+
+        pw_baru = request.form.get("password_baru", "").strip()
+        konfirmasi_pw = request.form.get("konfirmasi_password", "").strip()
+
+        valid_pw, pesan_pw = validasi_kekuatan_password(pw_baru)
+        if not valid_pw:
+            flash(pesan_pw)
+            return render_template("reset_password.html", user=data, token=token)
+
+        if pw_baru != konfirmasi_pw:
+            flash("Konfirmasi kata sandi baru tidak cocok.")
+            return render_template("reset_password.html", user=data, token=token)
+
+        pw_hash = generate_password_hash(pw_baru)
+        with engine_oltp.begin() as conn:
+            updated = conn.execute(text("""
+                UPDATE password_reset_tokens
+                SET used = 1
+                WHERE id_token = :id_tok AND used = 0
+            """), {"id_tok": data["id_token"]})
+            if updated.rowcount != 1:
+                flash("Link reset kata sandi ini sudah digunakan.")
+                return redirect(url_for("login"))
+
+            conn.execute(text("UPDATE users SET password = :pw WHERE id_user = :uid"),
+                         {"pw": pw_hash, "uid": data["id_user"]})
+            conn.execute(text("UPDATE password_reset_tokens SET used = 1 WHERE id_user = :uid"),
+                         {"uid": data["id_user"]})
+
+        flash("Kata sandi berhasil diperbarui! Silakan login dengan kata sandi baru Anda.")
+        return redirect(url_for("login"))
+
+    return render_template("reset_password.html", user=data, token=token)
+
+
 @app.route("/logout")
 def logout():
     session.clear()
@@ -400,22 +544,30 @@ def index():
     produk_list = df_produk.to_dict(orient="records")
 
     daftar_alamat = []
-    if "user_id" in session:
-        with engine_oltp.connect() as conn:
+    with engine_oltp.connect() as conn:
+        admin_telp = conn.execute(
+            text("SELECT no_telepon FROM users WHERE role = 'admin' ORDER BY id_user ASC LIMIT 1")
+        ).scalar()
+        if "user_id" in session:
             raw_alamat = conn.execute(
                 text("SELECT alamat_tersimpan FROM users WHERE id_user = :uid"),
                 {"uid": session["user_id"]}
             ).scalar()
-        if raw_alamat:
-            try:
-                parsed = json.loads(raw_alamat)
-                daftar_alamat = parsed if isinstance(parsed, list) else [str(parsed)]
-            except Exception:
-                daftar_alamat = [raw_alamat]
+            if raw_alamat:
+                try:
+                    parsed = json.loads(raw_alamat)
+                    daftar_alamat = parsed if isinstance(parsed, list) else [str(parsed)]
+                except Exception:
+                    daftar_alamat = [raw_alamat]
+
+    nomor_admin = (admin_telp or "").strip()
+    if nomor_admin == "-":
+        nomor_admin = ""
 
     return render_template("index.html", produk_list=produk_list, batch=batch_info,
                            tampilkan_po=po_buka, po_buka=po_buka, sisa_slot=sisa_slot,
-                           daftar_alamat=daftar_alamat)
+                           daftar_alamat=daftar_alamat, nomor_admin=nomor_admin,
+                           batas_batal_menit=BATAS_BATAL_MENIT)
 
 
 @app.route("/checkout", methods=["POST"])
@@ -577,7 +729,13 @@ def checkout():
     finally:
         raw_conn.close()
 
-    return {"status": "success", "id_pesanan": id_pesanan_baru}
+    return {
+        "status": "success",
+        "id_pesanan": id_pesanan_baru,
+        "total_bayar": total_bayar,
+        "nama_pelanggan": nama,
+        "metode_pengantaran": antar,
+    }
 
 
 @app.route("/riwayat")
@@ -595,17 +753,121 @@ def riwayat_pesanan():
         LEFT JOIN produk pr ON d.id_produk = pr.id_produk
         WHERE p.id_user = :uid
         GROUP BY p.id_pesanan
-        ORDER BY p.tanggal_pesan DESC
+        ORDER BY p.tanggal_pesan DESC, p.id_pesanan DESC
     """)
     with engine_oltp.connect() as conn:
         df = pd.read_sql(query, conn, params={"uid": session["user_id"]})
 
-    pesanan_list = df.to_dict(orient="records")
-    return render_template("riwayat.html", pesanan_list=pesanan_list)
+    sekarang = datetime.now()
+    pesanan_menunggu = []
+    pesanan_diproses = []
+    pesanan_selesai = []
+    pesanan_dibatalkan = []
+
+    for row in df.to_dict(orient="records"):
+        status = row.get("status_pesanan") or "Menunggu Konfirmasi"
+        row["bisa_batal"] = False
+        row["sisa_detik_batal"] = 0
+        row["alasan_tidak_batal"] = ""
+
+        if status == "Menunggu Konfirmasi":
+            try:
+                tgl_str = str(row["tanggal_pesan"])[:19].replace("T", " ")
+                tgl_pesan = datetime.strptime(tgl_str, "%Y-%m-%d %H:%M:%S")
+                batas_waktu = tgl_pesan + timedelta(minutes=BATAS_BATAL_MENIT)
+                sisa_detik = int((batas_waktu - sekarang).total_seconds())
+                if sisa_detik > 0:
+                    row["bisa_batal"] = True
+                    row["sisa_detik_batal"] = sisa_detik
+                else:
+                    row["alasan_tidak_batal"] = f"Batas pembatalan {BATAS_BATAL_MENIT} menit telah lewat."
+            except Exception:
+                row["alasan_tidak_batal"] = "Waktu pesanan tidak dapat diverifikasi."
+            pesanan_menunggu.append(row)
+        elif status in ("Diproses", "Selesai Dibuat"):
+            row["alasan_tidak_batal"] = "Pesanan sudah mulai diproses oleh admin."
+            pesanan_diproses.append(row)
+        elif status == "Pesanan Selesai":
+            pesanan_selesai.append(row)
+        elif status == "Dibatalkan":
+            pesanan_dibatalkan.append(row)
+        else:
+            pesanan_menunggu.append(row)
+
+    active_tab = request.args.get("tab", "menunggu")
+    if active_tab not in ("menunggu", "diproses", "selesai", "dibatalkan"):
+        active_tab = "menunggu"
+
+    return render_template(
+        "riwayat.html",
+        pesanan_menunggu=pesanan_menunggu,
+        pesanan_diproses=pesanan_diproses,
+        pesanan_selesai=pesanan_selesai,
+        pesanan_dibatalkan=pesanan_dibatalkan,
+        batas_batal_menit=BATAS_BATAL_MENIT,
+        active_tab=active_tab,
+    )
+
+
+@app.route("/pesanan/batal/<int:id_pesanan>", methods=["POST"])
+def batalkan_pesanan_pelanggan(id_pesanan):
+    if "user_id" not in session:
+        flash("Silakan login terlebih dahulu.")
+        return redirect(url_for("login"))
+
+    if not validasi_csrf():
+        flash("Sesi formulir kedaluwarsa. Silakan muat ulang halaman dan coba lagi.")
+        return redirect(url_for("riwayat_pesanan"))
+
+    with engine_oltp.begin() as conn:
+        pesanan = conn.execute(
+            text("""
+                SELECT id_pesanan, id_user, tanggal_pesan, status_pesanan
+                FROM pesanan
+                WHERE id_pesanan = :id AND id_user = :uid
+                LIMIT 1
+            """),
+            {"id": id_pesanan, "uid": session["user_id"]},
+        ).mappings().first()
+
+        if not pesanan:
+            flash("Pesanan tidak ditemukan.")
+            return redirect(url_for("riwayat_pesanan"))
+
+        if pesanan["status_pesanan"] != "Menunggu Konfirmasi":
+            flash(f"Pesanan #{id_pesanan} tidak dapat dibatalkan karena statusnya sudah '{pesanan['status_pesanan']}'.")
+            return redirect(url_for("riwayat_pesanan"))
+
+        try:
+            tgl_str = str(pesanan["tanggal_pesan"])[:19].replace("T", " ")
+            tgl_pesan = datetime.strptime(tgl_str, "%Y-%m-%d %H:%M:%S")
+        except Exception:
+            flash("Waktu pemesanan tidak valid untuk pembatalan mandiri. Silakan hubungi admin.")
+            return redirect(url_for("riwayat_pesanan"))
+
+        if datetime.now() > tgl_pesan + timedelta(minutes=BATAS_BATAL_MENIT):
+            flash(f"Batas waktu pembatalan mandiri ({BATAS_BATAL_MENIT} menit) telah lewat.")
+            return redirect(url_for("riwayat_pesanan"))
+
+        updated = conn.execute(
+            text("""
+                UPDATE pesanan
+                SET status_pesanan = 'Dibatalkan',
+                    alasan_batal = 'Dibatalkan oleh pelanggan'
+                WHERE id_pesanan = :id AND id_user = :uid AND status_pesanan = 'Menunggu Konfirmasi'
+            """),
+            {"id": id_pesanan, "uid": session["user_id"]},
+        )
+        if updated.rowcount != 1:
+            flash(f"Pesanan #{id_pesanan} tidak dapat dibatalkan karena baru saja diproses admin.")
+            return redirect(url_for("riwayat_pesanan"))
+
+    flash(f"Pesanan #{id_pesanan} berhasil dibatalkan. Kuota PO otomatis dikembalikan.")
+    return redirect(url_for("riwayat_pesanan", tab="dibatalkan"))
 
 
 # ==========================================
-# 3. PANEL ADMIN TERPADU (KEUANGAN, PO & PRODUK)
+# 3. PANEL ADMIN TERPADU (KEUANGAN, PO, PRODUK & PELANGGAN)
 # ==========================================
 @app.route("/admin")
 @role_required("admin")
@@ -616,7 +878,7 @@ def admin_panel():
     LEFT JOIN detail_pesanan d ON p.id_pesanan = d.id_pesanan
     LEFT JOIN produk pr ON d.id_produk = pr.id_produk
     GROUP BY p.id_pesanan
-    ORDER BY p.tanggal_pesan DESC
+    ORDER BY p.tanggal_pesan DESC, p.id_pesanan DESC
     """
     pesanan_list = pd.read_sql(query_pesanan, engine_oltp).to_dict(orient="records")
     total_uang_masuk = sum(int(p["total_bayar"] or 0) for p in pesanan_list if p["status_pesanan"] == "Pesanan Selesai")
@@ -626,8 +888,15 @@ def admin_panel():
     batch = df_batch.iloc[0].to_dict() if not df_batch.empty else {}
     daftar_gambar = get_static_images()
 
+    pelanggan_list = pd.read_sql(
+        "SELECT id_user, nama_lengkap, username, no_telepon FROM users WHERE role = 'pelanggan' ORDER BY id_user DESC",
+        engine_oltp
+    ).to_dict(orient="records")
+    reset_link_info = session.pop("reset_link_info", None)
+
     return render_template("admin.html", pesanan_list=pesanan_list, total_uang_masuk=total_uang_masuk,
-                           produk_list=produk_list, batch=batch, daftar_gambar=daftar_gambar)
+                           produk_list=produk_list, batch=batch, daftar_gambar=daftar_gambar,
+                           pelanggan_list=pelanggan_list, reset_link_info=reset_link_info)
 
 
 @app.route("/admin/status/<int:id_pesanan>", methods=["POST"])
@@ -643,8 +912,43 @@ def update_status(id_pesanan):
         flash("Status tidak valid.")
         return redirect(url_for("admin_panel"))
 
+    alasan_batal = None
+    if status_baru == "Dibatalkan":
+        pilihan_alasan = request.form.get("alasan_pilihan", "").strip()
+        alasan_lainnya = request.form.get("alasan_lainnya", "").strip()[:250]
+
+        if pilihan_alasan == "Lainnya":
+            if not alasan_lainnya:
+                flash("Mohon isi alasan pembatalan pada kolom teks.")
+                return redirect(url_for("admin_panel"))
+            alasan_batal = alasan_lainnya
+        elif pilihan_alasan:
+            alasan_batal = pilihan_alasan
+        else:
+            flash("Silakan pilih alasan pembatalan terlebih dahulu.")
+            return redirect(url_for("admin_panel"))
+
     with engine_oltp.begin() as conn:
-        conn.execute(text("UPDATE pesanan SET status_pesanan = :st WHERE id_pesanan = :id"), {"st": status_baru, "id": id_pesanan})
+        updated = conn.execute(
+            text("""
+                UPDATE pesanan
+                SET status_pesanan = :st,
+                    alasan_batal = CASE WHEN :st = 'Dibatalkan' THEN :alasan ELSE alasan_batal END
+                WHERE id_pesanan = :id AND status_pesanan NOT IN ('Pesanan Selesai', 'Dibatalkan')
+            """),
+            {"st": status_baru, "alasan": alasan_batal, "id": id_pesanan},
+        )
+        if updated.rowcount != 1:
+            cek = conn.execute(
+                text("SELECT status_pesanan FROM pesanan WHERE id_pesanan = :id"),
+                {"id": id_pesanan},
+            ).scalar()
+            if cek:
+                flash(f"Pesanan #{id_pesanan} sudah berstatus akhir '{cek}' dan tidak dapat diubah lagi.")
+            else:
+                flash(f"Pesanan #{id_pesanan} tidak ditemukan.")
+            return redirect(url_for("admin_panel"))
+
     flash(f"Status pesanan #{id_pesanan} diubah menjadi: {status_baru}.")
     return redirect(url_for("admin_panel"))
 
@@ -722,6 +1026,10 @@ def update_po():
 @app.route("/admin/tambah-produk", methods=["POST"])
 @role_required("admin")
 def tambah_produk():
+    if not validasi_csrf():
+        flash("Permintaan tidak valid atau sesi kedaluwarsa. Silakan muat ulang halaman.")
+        return redirect(url_for("admin_panel"))
+
     nama = request.form.get("nama_produk", "").strip()[:100]
     kategori = request.form.get("kategori", "").strip()
     deskripsi = request.form.get("deskripsi", "").strip()[:1000]
@@ -799,6 +1107,10 @@ def hapus_produk(id_produk):
 @app.route("/run-etl", methods=["POST"])
 @role_required("admin")
 def run_etl_route():
+    if not validasi_csrf():
+        flash("Permintaan tidak valid atau sesi kedaluwarsa. Silakan muat ulang halaman.")
+        return redirect(url_for("admin_panel"))
+
     pesan = jalankan_etl()
     flash(pesan)
     return redirect(url_for("dashboard"))

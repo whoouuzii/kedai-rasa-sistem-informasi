@@ -72,6 +72,14 @@ def init_oltp():
         alamat_tersimpan TEXT,
         role TEXT CHECK(role IN ('admin', 'pelanggan')) DEFAULT 'pelanggan'
     );
+
+    CREATE TABLE IF NOT EXISTS password_reset_tokens (
+        id_token INTEGER PRIMARY KEY AUTOINCREMENT,
+        id_user INTEGER NOT NULL,
+        token_hash TEXT NOT NULL UNIQUE,
+        expires_at TEXT NOT NULL,
+        used INTEGER DEFAULT 0
+    );
     """)
 
     # Isi data awal batch_po jika masih kosong
@@ -79,7 +87,7 @@ def init_oltp():
     if cur.fetchone()[0] == 0:
         cur.execute("""
             INSERT INTO batch_po (id_batch, nama_batch, jadwal_kirim, kuota_slot, status_aktif, tanggal_pengiriman)
-            VALUES (1, 'Batch #8', 'Pengiriman Jumat Ini', 20, 1, '2026-12-18')
+            VALUES (1, 'Batch #1', 'Pengiriman Jumat Ini', 20, 1, '2026-12-26')
         """)
 
     # Isi data awal produk jika masih kosong (pakai file .jpeg terbaru)
@@ -108,8 +116,8 @@ def init_oltp():
         ("pisang.jpeg", "nana_tiramisu.jpg"),
     ]
     cur.executemany("UPDATE produk SET gambar = ? WHERE gambar = ?", migrasi_gambar)
-    
-    # Migrasi aman: perbarui nama toko pada data produk & akun admin bawaan yang sudah ada
+
+    # Migrasi aman: perbarui nama toko pada data produk & akun admin bawaan
     cur.execute("""
         UPDATE produk
         SET komposisi = REPLACE(komposisi, 'Kedai Rasa', 'Kedai Teman Rasa')
