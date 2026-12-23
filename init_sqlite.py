@@ -89,7 +89,7 @@ def init_oltp():
             (1, 'Nesmilk', 'Minuman', 'Perpaduan antara kopi dengan susu yang membuat rasa kopi menjadi lebih creamy dan nikmat',
              '100% Biji Kopi Arabika-Robusta Lokal Kurasi, Susu UHT Full Cream, Gula Aren Organik, Es Batu Kristal.', 10000, 4500, 1, 'nesmilk.jpeg'),
             (2, 'Nana Crispy Coklat', 'Makanan', 'Pisang renyah luar dalam dengan lumeran sauce cokelat manis melimpah',
-             'Pisang Kepok Pilihan, Tepung Crispy Rahasia Kedai Rasa, Glaze Cokelat Belgia Lumer, Taburan Crumble Cokelat.', 15000, 7000, 0, 'pisang.jpeg'),
+             'Pisang Kepok Pilihan, Tepung Crispy Rahasia Kedai Teman Rasa, Glaze Cokelat Belgia Lumer, Taburan Crumble Cokelat.', 15000, 7000, 0, 'pisang.jpeg'),
             (3, 'Nana Crispy Strawberry', 'Makanan', 'Pisang goreng balut tepung crispy disiram glazur rasa strawberry yang segar',
              'Pisang Kepok Pilihan, Tepung Crispy Renyah, Glaze Stroberi Segar, Potongan Buah Stroberi Kering.', 15000, 7000, 0, 'stpsg.jpeg'),
             (4, 'Nana Crispy Tiramisu', 'Makanan', 'Renyahnya pisang berpadu lezatnya rasa tiramisu khas cafe',
@@ -108,6 +108,23 @@ def init_oltp():
         ("pisang.jpeg", "nana_tiramisu.jpg"),
     ]
     cur.executemany("UPDATE produk SET gambar = ? WHERE gambar = ?", migrasi_gambar)
+    
+    # Migrasi aman: perbarui nama toko pada data produk & akun admin bawaan yang sudah ada
+    cur.execute("""
+        UPDATE produk
+        SET komposisi = REPLACE(komposisi, 'Kedai Rasa', 'Kedai Teman Rasa')
+        WHERE komposisi LIKE '%Kedai Rasa%'
+    """)
+    cur.execute("""
+        UPDATE produk
+        SET deskripsi = REPLACE(deskripsi, 'Kedai Rasa', 'Kedai Teman Rasa')
+        WHERE deskripsi LIKE '%Kedai Rasa%'
+    """)
+    cur.execute("""
+        UPDATE users
+        SET nama_lengkap = 'Owner Kedai Teman Rasa'
+        WHERE nama_lengkap = 'Owner Kedai Rasa'
+    """)
 
     # Buat akun admin pertama HANYA lewat variabel lingkungan (tanpa password/data asli di repo)
     cur.execute("SELECT COUNT(*) FROM users WHERE role = 'admin'")
@@ -117,7 +134,7 @@ def init_oltp():
             cur.execute("""
                 INSERT INTO users (nama_lengkap, username, password, no_telepon, role)
                 VALUES (?, ?, ?, ?, 'admin')
-            """, ("Owner Kedai Rasa", os.getenv("ADMIN_INIT_USERNAME", "admin"),
+            """, ("Owner Kedai Teman Rasa", os.getenv("ADMIN_INIT_USERNAME", "admin"),
                   generate_password_hash(admin_pw), os.getenv("ADMIN_INIT_PHONE", "-")))
 
     conn.commit()
@@ -181,7 +198,7 @@ def setup_admin_interaktif():
         cur.execute("""
             INSERT INTO users (nama_lengkap, username, password, no_telepon, role)
             VALUES (?, ?, ?, '-', 'admin')
-        """, ("Owner Kedai Rasa", username, generate_password_hash(pw)))
+        """, ("Owner Kedai Teman Rasa", username, generate_password_hash(pw)))
         conn.commit()
         print(f"Akun admin '{username}' berhasil dibuat.")
     conn.close()

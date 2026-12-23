@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Riwayat Pesanan - Kedai Rasa</title>
+    <title>Riwayat Pesanan - Kedai Teman Rasa</title>
     <link rel="icon" type="image/png" href="{{ url_for('static', filename='img/logo.jpg') }}">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
     <style>
@@ -16,7 +16,7 @@
 
 <nav class="navbar-custom">
     <div class="container d-flex justify-content-between align-items-center">
-        <span class="fw-bold fs-5">Kedai Rasa — Riwayat Pesanan Saya</span>
+        <span class="fw-bold fs-5">Kedai Teman Rasa — Riwayat Pesanan Saya</span>
         <div class="d-flex gap-2">
             <a href="/" class="btn btn-outline-light btn-sm">← Kembali ke Menu</a>
             <a href="/logout" class="btn btn-danger btn-sm">Logout</a>
@@ -102,7 +102,7 @@
     </div>
     {% else %}
     <div class="alert alert-light border text-center py-5">
-        <p class="text-muted mb-3">Anda belum memiliki riwayat pesanan di Kedai Rasa.</p>
+        <p class="text-muted mb-3">Anda belum memiliki riwayat pesanan di Kedai Teman Rasa.</p>
         <a href="/" class="btn text-white px-4" style="background-color: #36281E;">Mulai Pesan Sekarang</a>
     </div>
     {% endif %}

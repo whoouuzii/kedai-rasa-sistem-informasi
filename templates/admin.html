@@ -1,285 +1,605 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="id">
-<head>
-    <meta charset="UTF-8">
-    <title>Panel Admin Terpadu - Kedai Rasa</title>
-    <link rel="icon" type="image/jpeg" href="{{ url_for('static', filename='img/logo.jpg') }}">
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
-</head>
-<body style="background-color: #FAF6F0;">
-<nav class="navbar navbar-dark" style="background-color: #36281E;">
-    <div class="container">
-        <span class="navbar-brand fw-bold">Kedai Rasa — Panel Admin Terpadu</span>
+  <head>
+    <meta charset="UTF-8" />
+    <title>Panel Admin Terpadu - Kedai Teman Rasa</title>
+    <link
+      rel="icon"
+      type="image/jpeg"
+      href="{{ url_for('static', filename='img/logo.jpg') }}"
+    />
+    <link
+      href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css"
+      rel="stylesheet"
+    />
+  </head>
+  <body style="background-color: #faf6f0">
+    <nav class="navbar navbar-dark" style="background-color: #36281e">
+      <div class="container">
+        <span class="navbar-brand fw-bold"
+          >Kedai Teman Rasa — Panel Admin Terpadu</span
+        >
         <div class="d-flex gap-2 align-items-center">
-            <a href="/" class="btn btn-outline-light btn-sm">Halaman Pelanggan</a>
-            <a href="/dashboard" class="btn btn-warning btn-sm fw-bold">Dashboard BI & DW</a>
-            <a href="/profil" class="btn btn-outline-light btn-sm">Kelola Profil</a>
-            <a href="/logout" class="btn btn-danger btn-sm">Logout</a>
+          <a href="/" class="btn btn-outline-light btn-sm">Halaman Pelanggan</a>
+          <a href="/dashboard" class="btn btn-warning btn-sm fw-bold"
+            >Dashboard BI & DW</a
+          >
+          <a href="/profil" class="btn btn-outline-light btn-sm"
+            >Kelola Profil</a
+          >
+          <a href="/logout" class="btn btn-danger btn-sm">Logout</a>
         </div>
-    </div>
-</nav>
+      </div>
+    </nav>
 
-<div class="container mt-4 mb-5">
-    {% with messages = get_flashed_messages() %}
-      {% if messages %}
-        <div class="alert alert-success">{{ messages[0] }}</div>
-      {% endif %}
-    {% endwith %}
+    <div class="container mt-4 mb-5">
+      {% with messages = get_flashed_messages() %} {% if messages %}
+      <div class="alert alert-success">{{ messages[0] }}</div>
+      {% endif %} {% endwith %}
 
-    <!-- RINGKASAN KAS & TOMBOL ETL -->
-    <div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4 bg-white p-3 rounded-3 border shadow-sm">
+      <!-- RINGKASAN KAS & TOMBOL ETL -->
+      <div
+        class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4 bg-white p-3 rounded-3 border shadow-sm"
+      >
         <div>
-            <small class="text-muted d-block">Total Kas Tunai Masuk (Status Selesai)</small>
-            <h3 class="fw-bold text-success mb-0">Rp {{ "{:,.0f}".format(total_uang_masuk).replace(",", ".") }}</h3>
+          <small class="text-muted d-block"
+            >Total Kas Tunai Masuk (Status Selesai)</small
+          >
+          <h3 class="fw-bold text-success mb-0">
+            Rp {{ "{:,.0f}".format(total_uang_masuk).replace(",", ".") }}
+          </h3>
         </div>
         <form action="/run-etl" method="POST">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            <button type="submit" class="btn btn-dark px-4 py-2 fw-bold">Jalankan ETL & Update Data Warehouse →</button>
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+          <button type="submit" class="btn btn-dark px-4 py-2 fw-bold">
+            Jalankan ETL & Update Data Warehouse →
+          </button>
         </form>
-    </div>
+      </div>
 
-    <!-- TAB NAVIGASI ADMIN -->
-    <ul class="nav nav-tabs mb-4" id="adminTab" role="tablist">
+      <!-- TAB NAVIGASI ADMIN -->
+      <ul class="nav nav-tabs mb-4" id="adminTab" role="tablist">
         <li class="nav-item" role="presentation">
-            <button class="nav-link active fw-bold text-dark" data-bs-toggle="tab" data-bs-target="#tab-pesanan" type="button">
-                1. Keuangan & Pesanan Tunai
-            </button>
+          <button
+            class="nav-link active fw-bold text-dark"
+            data-bs-toggle="tab"
+            data-bs-target="#tab-pesanan"
+            type="button"
+          >
+            1. Keuangan & Pesanan Tunai
+          </button>
         </li>
         <li class="nav-item" role="presentation">
-            <button class="nav-link fw-bold text-dark" data-bs-toggle="tab" data-bs-target="#tab-po" type="button">
-                2. Jadwal Batch PO
-            </button>
+          <button
+            class="nav-link fw-bold text-dark"
+            data-bs-toggle="tab"
+            data-bs-target="#tab-po"
+            type="button"
+          >
+            2. Jadwal Batch PO
+          </button>
         </li>
         <li class="nav-item" role="presentation">
-            <button class="nav-link fw-bold text-dark" data-bs-toggle="tab" data-bs-target="#tab-produk" type="button">
-                3. Kelola Produk Katalog
-            </button>
+          <button
+            class="nav-link fw-bold text-dark"
+            data-bs-toggle="tab"
+            data-bs-target="#tab-produk"
+            type="button"
+          >
+            3. Kelola Produk Katalog
+          </button>
         </li>
-    </ul>
+      </ul>
 
-    <div class="tab-content">
+      <div class="tab-content">
         <!-- TAB 1: KEUANGAN & PESANAN TUNAI -->
         <div class="tab-pane fade show active" id="tab-pesanan">
-            <div class="card border-0 shadow-sm">
-                <div class="table-responsive">
-                    <table class="table table-hover align-middle mb-0">
-                        <thead class="table-light">
-                            <tr>
-                                <th>ID</th>
-                                <th>Waktu</th>
-                                <th>Pelanggan</th>
-                                <th>Rincian Pesanan</th>
-                                <th>Pengantaran</th>
-                                <th>Tagihan (Cash)</th>
-                                <th>Status</th>
-                                <th>Verifikasi Admin</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for p in pesanan_list %}
-                            <tr>
-                                <td>#{{ p.id_pesanan }}</td>
-                                <td class="small">{{ p.tanggal_pesan }}</td>
-                                <td><strong>{{ p.nama_pelanggan }}</strong><br><small class="text-muted">{{ p.no_telepon }}</small></td>
-                                <td class="small">{{ p.rincian_menu }}</td>
-                                <td class="small">
-                                    {{ p.metode_pengantaran }}
-                                    {% if p.metode_pengantaran == 'Delivery' and p.alamat_pengantaran %}
-                                        <br><span class="text-muted">{{ p.alamat_pengantaran }}</span>
-                                    {% endif %}
-                                </td>
-                                <td class="fw-bold">Rp {{ "{:,.0f}".format(p.total_bayar).replace(",", ".") }}</td>
-                                <td>
-                                    {% if p.status_pesanan == 'Pesanan Selesai' %}
-                                        <span class="badge bg-success">{{ p.status_pesanan }}</span>
-                                    {% elif p.status_pesanan == 'Selesai Dibuat' %}
-                                        <span class="badge bg-info text-dark">{{ p.status_pesanan }}</span>
-                                    {% elif p.status_pesanan == 'Diproses' %}
-                                        <span class="badge bg-primary">{{ p.status_pesanan }}</span>
-                                    {% elif p.status_pesanan == 'Dibatalkan' %}
-                                        <span class="badge bg-danger">{{ p.status_pesanan }}</span>
-                                    {% else %}
-                                        <span class="badge bg-warning text-dark">{{ p.status_pesanan }}</span>
-                                    {% endif %}
-                                </td>
-                                <td>
-                                    <div class="d-flex flex-nowrap align-items-center gap-1">
-                                        <form action="{{ url_for('update_status', id_pesanan=p.id_pesanan) }}" method="POST" class="d-inline m-0">
-                                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                                            <input type="hidden" name="status_baru" value="Diproses">
-                                            <button type="submit" class="btn btn-sm btn-outline-primary p-1 d-inline-flex align-items-center justify-content-center" title="Diproses">
-                                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-                                            </button>
-                                        </form>
-                                        <form action="{{ url_for('update_status', id_pesanan=p.id_pesanan) }}" method="POST" class="d-inline m-0">
-                                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                                            <input type="hidden" name="status_baru" value="Selesai Dibuat">
-                                            <button type="submit" class="btn btn-sm btn-outline-info text-dark p-1 d-inline-flex align-items-center justify-content-center" title="Selesai Dibuat">
-                                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
-                                            </button>
-                                        </form>
-                                        <form action="{{ url_for('update_status', id_pesanan=p.id_pesanan) }}" method="POST" class="d-inline m-0">
-                                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                                            <input type="hidden" name="status_baru" value="Pesanan Selesai">
-                                            <button type="submit" class="btn btn-sm btn-success p-1 d-inline-flex align-items-center justify-content-center" title="Pesanan Selesai">
-                                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
-                                            </button>
-                                        </form>
-                                        <form action="{{ url_for('update_status', id_pesanan=p.id_pesanan) }}" method="POST" class="d-inline m-0">
-                                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                                            <input type="hidden" name="status_baru" value="Dibatalkan">
-                                            <button type="submit" class="btn btn-sm btn-outline-danger p-1 d-inline-flex align-items-center justify-content-center" title="Dibatalkan">
-                                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>
-                                            </button>
-                                        </form>
-                                    </div>
-                                </td>
-                            </tr>
-                            {% else %}
-                            <tr><td colspan="8" class="text-center py-4 text-muted">Belum ada transaksi masuk.</td></tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
-                </div>
+          <div class="card border-0 shadow-sm">
+            <div class="table-responsive">
+              <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                  <tr>
+                    <th>ID</th>
+                    <th>Waktu</th>
+                    <th>Pelanggan</th>
+                    <th>Rincian Pesanan</th>
+                    <th>Pengantaran</th>
+                    <th>Tagihan (Cash)</th>
+                    <th>Status</th>
+                    <th>Verifikasi Admin</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {% for p in pesanan_list %}
+                  <tr>
+                    <td>#{{ p.id_pesanan }}</td>
+                    <td class="small">{{ p.tanggal_pesan }}</td>
+                    <td>
+                      <strong>{{ p.nama_pelanggan }}</strong><br /><small
+                        class="text-muted"
+                        >{{ p.no_telepon }}</small
+                      >
+                    </td>
+                    <td class="small">{{ p.rincian_menu }}</td>
+                    <td class="small">
+                      {{ p.metode_pengantaran }} {% if p.metode_pengantaran ==
+                      'Delivery' and p.alamat_pengantaran %}
+                      <br /><span class="text-muted"
+                        >{{ p.alamat_pengantaran }}</span
+                      >
+                      {% endif %}
+                    </td>
+                    <td class="fw-bold">
+                      Rp {{ "{:,.0f}".format(p.total_bayar).replace(",", ".") }}
+                    </td>
+                    <td>
+                      {% if p.status_pesanan == 'Pesanan Selesai' %}
+                      <span class="badge bg-success"
+                        >{{ p.status_pesanan }}</span
+                      >
+                      {% elif p.status_pesanan == 'Selesai Dibuat' %}
+                      <span class="badge bg-info text-dark"
+                        >{{ p.status_pesanan }}</span
+                      >
+                      {% elif p.status_pesanan == 'Diproses' %}
+                      <span class="badge bg-primary"
+                        >{{ p.status_pesanan }}</span
+                      >
+                      {% elif p.status_pesanan == 'Dibatalkan' %}
+                      <span class="badge bg-danger"
+                        >{{ p.status_pesanan }}</span
+                      >
+                      {% else %}
+                      <span class="badge bg-warning text-dark"
+                        >{{ p.status_pesanan }}</span
+                      >
+                      {% endif %}
+                    </td>
+                    <td>
+                      <div class="d-flex flex-nowrap align-items-center gap-1">
+                        <form
+                          action="{{ url_for('update_status', id_pesanan=p.id_pesanan) }}"
+                          method="POST"
+                          class="d-inline m-0"
+                        >
+                          <input
+                            type="hidden"
+                            name="csrf_token"
+                            value="{{ csrf_token() }}"
+                          />
+                          <input
+                            type="hidden"
+                            name="status_baru"
+                            value="Diproses"
+                          />
+                          <button
+                            type="submit"
+                            class="btn btn-sm btn-outline-primary p-1 d-inline-flex align-items-center justify-content-center"
+                            title="Diproses"
+                          >
+                            <svg
+                              width="16"
+                              height="16"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              stroke-width="2.2"
+                              stroke-linecap="round"
+                              stroke-linejoin="round"
+                            >
+                              <circle cx="12" cy="12" r="10" />
+                              <polyline points="12 6 12 12 16 14" />
+                            </svg>
+                          </button>
+                        </form>
+                        <form
+                          action="{{ url_for('update_status', id_pesanan=p.id_pesanan) }}"
+                          method="POST"
+                          class="d-inline m-0"
+                        >
+                          <input
+                            type="hidden"
+                            name="csrf_token"
+                            value="{{ csrf_token() }}"
+                          />
+                          <input
+                            type="hidden"
+                            name="status_baru"
+                            value="Selesai Dibuat"
+                          />
+                          <button
+                            type="submit"
+                            class="btn btn-sm btn-outline-info text-dark p-1 d-inline-flex align-items-center justify-content-center"
+                            title="Selesai Dibuat"
+                          >
+                            <svg
+                              width="16"
+                              height="16"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              stroke-width="2.2"
+                              stroke-linecap="round"
+                              stroke-linejoin="round"
+                            >
+                              <path
+                                d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"
+                              />
+                              <polyline
+                                points="3.27 6.96 12 12.01 20.73 6.96"
+                              />
+                              <line x1="12" y1="22.08" x2="12" y2="12" />
+                            </svg>
+                          </button>
+                        </form>
+                        <form
+                          action="{{ url_for('update_status', id_pesanan=p.id_pesanan) }}"
+                          method="POST"
+                          class="d-inline m-0"
+                        >
+                          <input
+                            type="hidden"
+                            name="csrf_token"
+                            value="{{ csrf_token() }}"
+                          />
+                          <input
+                            type="hidden"
+                            name="status_baru"
+                            value="Pesanan Selesai"
+                          />
+                          <button
+                            type="submit"
+                            class="btn btn-sm btn-success p-1 d-inline-flex align-items-center justify-content-center"
+                            title="Pesanan Selesai"
+                          >
+                            <svg
+                              width="16"
+                              height="16"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              stroke-width="2.4"
+                              stroke-linecap="round"
+                              stroke-linejoin="round"
+                            >
+                              <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
+                              <polyline points="22 4 12 14.01 9 11.01" />
+                            </svg>
+                          </button>
+                        </form>
+                        <form
+                          action="{{ url_for('update_status', id_pesanan=p.id_pesanan) }}"
+                          method="POST"
+                          class="d-inline m-0"
+                        >
+                          <input
+                            type="hidden"
+                            name="csrf_token"
+                            value="{{ csrf_token() }}"
+                          />
+                          <input
+                            type="hidden"
+                            name="status_baru"
+                            value="Dibatalkan"
+                          />
+                          <button
+                            type="submit"
+                            class="btn btn-sm btn-outline-danger p-1 d-inline-flex align-items-center justify-content-center"
+                            title="Dibatalkan"
+                          >
+                            <svg
+                              width="16"
+                              height="16"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              stroke-width="2.2"
+                              stroke-linecap="round"
+                              stroke-linejoin="round"
+                            >
+                              <circle cx="12" cy="12" r="10" />
+                              <line x1="15" y1="9" x2="9" y2="15" />
+                              <line x1="9" y1="9" x2="15" y2="15" />
+                            </svg>
+                          </button>
+                        </form>
+                      </div>
+                    </td>
+                  </tr>
+                  {% else %}
+                  <tr>
+                    <td colspan="8" class="text-center py-4 text-muted">
+                      Belum ada transaksi masuk.
+                    </td>
+                  </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
             </div>
+          </div>
         </div>
 
         <!-- TAB 2: PENGATURAN JADWAL PO -->
         <div class="tab-pane fade" id="tab-po">
-            <div class="card border-0 shadow-sm p-4" style="max-width: 520px;">
-                <h5 class="fw-bold mb-1">Pengaturan Jadwal Batch PO</h5>
-                <small class="text-muted mb-3 d-block">Pemberitahuan PO akan otomatis hilang dari halaman pelanggan saat sudah memasuki atau melewati Tanggal Hari H.</small>
-                <form method="POST" action="/admin/update-po">
-                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                    <div class="mb-3">
-                        <label class="form-label small fw-semibold">Nama Batch</label>
-                        <input type="text" name="nama_batch" class="form-control" value="{{ batch.nama_batch }}" required>
-                    </div>
-                    <div class="mb-3">
-                        <label class="form-label small fw-semibold">Teks Jadwal Pengiriman</label>
-                        <input type="text" name="jadwal_kirim" class="form-control" value="{{ batch.jadwal_kirim }}" placeholder="Contoh: Pengiriman Jumat Ini" required>
-                    </div>
-                    <div class="mb-3">
-                        <label class="form-label small fw-semibold">Tanggal Hari H (Batas Otomatis Hilang)</label>
-                        <input type="date" name="tanggal_pengiriman" class="form-control" value="{{ batch.tanggal_pengiriman }}" required>
-                    </div>
-                    <div class="mb-3">
-                        <label class="form-label small fw-semibold">Kuota Slot Botol/Item</label>
-                        <input type="number" name="kuota_slot" class="form-control" value="{{ batch.kuota_slot }}" min="1" required>
-                    </div>
-                    <button type="submit" class="btn text-white w-100 fw-bold" style="background-color: #36281E;">Simpan Perubahan Jadwal PO</button>
-                </form>
-            </div>
+          <div class="card border-0 shadow-sm p-4" style="max-width: 520px">
+            <h5 class="fw-bold mb-1">Pengaturan Jadwal Batch PO</h5>
+            <small class="text-muted mb-3 d-block"
+              >Pemberitahuan PO akan otomatis hilang dari halaman pelanggan saat
+              sudah memasuki atau melewati Tanggal Hari H.</small
+            >
+            <form method="POST" action="/admin/update-po">
+              <input
+                type="hidden"
+                name="csrf_token"
+                value="{{ csrf_token() }}"
+              />
+              <div class="mb-3">
+                <label class="form-label small fw-semibold">Nama Batch</label>
+                <input
+                  type="text"
+                  name="nama_batch"
+                  class="form-control"
+                  value="{{ batch.nama_batch }}"
+                  required
+                />
+              </div>
+              <div class="mb-3">
+                <label class="form-label small fw-semibold"
+                  >Teks Jadwal Pengiriman</label
+                >
+                <input
+                  type="text"
+                  name="jadwal_kirim"
+                  class="form-control"
+                  value="{{ batch.jadwal_kirim }}"
+                  placeholder="Contoh: Pengiriman Jumat Ini"
+                  required
+                />
+              </div>
+              <div class="mb-3">
+                <label class="form-label small fw-semibold"
+                  >Tanggal Hari H (Batas Otomatis Hilang)</label
+                >
+                <input
+                  type="date"
+                  name="tanggal_pengiriman"
+                  class="form-control"
+                  value="{{ batch.tanggal_pengiriman }}"
+                  required
+                />
+              </div>
+              <div class="mb-3">
+                <label class="form-label small fw-semibold"
+                  >Kuota Slot Botol/Item</label
+                >
+                <input
+                  type="number"
+                  name="kuota_slot"
+                  class="form-control"
+                  value="{{ batch.kuota_slot }}"
+                  min="1"
+                  required
+                />
+              </div>
+              <button
+                type="submit"
+                class="btn text-white w-100 fw-bold"
+                style="background-color: #36281e"
+              >
+                Simpan Perubahan Jadwal PO
+              </button>
+            </form>
+          </div>
         </div>
 
         <!-- TAB 3: KELOLA PRODUK KATALOG -->
         <div class="tab-pane fade" id="tab-produk">
-            <div class="row g-4">
-                <div class="col-lg-5">
-                    <div class="card border-0 shadow-sm p-4">
-                        <h5 class="fw-bold mb-3">Tambah Menu Baru</h5>
-                        <form method="POST" action="/admin/tambah-produk" enctype="multipart/form-data">
-                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                            <div class="mb-2">
-                                <label class="form-label small fw-semibold">Nama Produk</label>
-                                <input type="text" name="nama_produk" class="form-control" required>
-                            </div>
-                            <div class="mb-2">
-                                <label class="form-label small fw-semibold">Kategori</label>
-                                <select name="kategori" class="form-select">
-                                    <option value="Minuman">Minuman</option>
-                                    <option value="Makanan">Makanan</option>
-                                </select>
-                            </div>
+          <div class="row g-4">
+            <div class="col-lg-5">
+              <div class="card border-0 shadow-sm p-4">
+                <h5 class="fw-bold mb-3">Tambah Menu Baru</h5>
+                <form
+                  method="POST"
+                  action="/admin/tambah-produk"
+                  enctype="multipart/form-data"
+                >
+                  <input
+                    type="hidden"
+                    name="csrf_token"
+                    value="{{ csrf_token() }}"
+                  />
+                  <div class="mb-2">
+                    <label class="form-label small fw-semibold"
+                      >Nama Produk</label
+                    >
+                    <input
+                      type="text"
+                      name="nama_produk"
+                      class="form-control"
+                      required
+                    />
+                  </div>
+                  <div class="mb-2">
+                    <label class="form-label small fw-semibold">Kategori</label>
+                    <select name="kategori" class="form-select">
+                      <option value="Minuman">Minuman</option>
+                      <option value="Makanan">Makanan</option>
+                    </select>
+                  </div>
 
-                            <div class="row g-2 mb-2">
-                                <div class="col-6">
-                                    <label class="form-label small fw-semibold">Harga Jual (Rp)</label>
-                                    <input type="number" name="harga_jual" class="form-control" required>
-                                </div>
-                                <div class="col-6">
-                                    <label class="form-label small fw-semibold">Harga Modal (Rp)</label>
-                                    <input type="number" name="harga_modal" class="form-control" required>
-                                </div>
-                            </div>
-
-                            <!-- PILIH GAMBAR DARI STATIC ATAU UPLOAD BARU -->
-                            <div class="mb-2 p-2 rounded border bg-light">
-                                <label class="form-label small fw-semibold mb-1">1. Pilih Gambar yang Sudah Ada (di <code>static/img/</code>)</label>
-                                <select name="gambar_lama" class="form-select form-select-sm mb-2">
-                                    <option value="">-- Pilih dari file yang tersimpan --</option>
-                                    {% for img in daftar_gambar %}
-                                    <option value="{{ img }}">{{ img }}</option>
-                                    {% endfor %}
-                                </select>
-
-                                <label class="form-label small fw-semibold mb-1">2. Atau Unggah Foto Baru (Otomatis Tersimpan ke <code>static/img/</code>)</label>
-                                <input type="file" name="gambar_baru" class="form-control form-control-sm" accept="image/*">
-                                <div class="form-text" style="font-size: 11px;">Jika mengunggah foto baru, foto tersebut otomatis dipakai & disimpan ke folder <code>static/img/</code>.</div>
-                            </div>
-
-                            <div class="mb-2">
-                                <label class="form-label small fw-semibold">Deskripsi Singkat (Tampil di Kartu Menu)</label>
-                                <textarea name="deskripsi" class="form-control" rows="2" placeholder="Contoh: Perpaduan kopi susu creamy..." required></textarea>
-                            </div>
-                            <div class="mb-2">
-                                <label class="form-label small fw-semibold">Komposisi & Isian Detail (Tampil di Halaman/Card Detail)</label>
-                                <textarea name="komposisi" class="form-control" rows="3" placeholder="Contoh: Biji kopi pilihan, susu UHT full cream, gula aren organik..." required></textarea>
-                            </div>
-                            <div class="form-check mb-3">
-                                <input class="form-check-input" type="checkbox" name="is_best_seller" id="bestCheck">
-                                <label class="form-check-label small" for="bestCheck">Tandai sebagai Best Seller</label>
-                            </div>
-                            <button type="submit" class="btn btn-success w-100 fw-bold">+ Tambah Produk</button>
-                        </form>
+                  <div class="row g-2 mb-2">
+                    <div class="col-6">
+                      <label class="form-label small fw-semibold"
+                        >Harga Jual (Rp)</label
+                      >
+                      <input
+                        type="number"
+                        name="harga_jual"
+                        class="form-control"
+                        required
+                      />
                     </div>
-                </div>
-
-                <div class="col-lg-7">
-                    <div class="card border-0 shadow-sm p-4">
-                        <h5 class="fw-bold mb-3">Daftar Produk Aktif</h5>
-                        <div class="table-responsive">
-                            <table class="table table-hover align-middle">
-                                <thead class="table-light">
-                                    <tr>
-                                        <th>Produk</th>
-                                        <th>Kategori</th>
-                                        <th>Harga Jual</th>
-                                        <th>Modal</th>
-                                        <th>Aksi</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {% for p in produk_list %}
-                                    <tr>
-                                        <td>
-                                            <strong>{{ p.nama_produk }}</strong>
-                                            {% if p.is_best_seller == 1 %}<span class="badge bg-dark ms-1">Best Seller</span>{% endif %}
-                                            <div class="small text-muted">{{ p.deskripsi }}</div>
-                                        </td>
-                                        <td>{{ p.kategori }}</td>
-                                        <td>Rp {{ "{:,.0f}".format(p.harga_jual).replace(",", ".") }}</td>
-                                        <td>Rp {{ "{:,.0f}".format(p.harga_modal).replace(",", ".") }}</td>
-                                        <td>
-                                            <form action="{{ url_for('hapus_produk', id_produk=p.id_produk) }}" method="POST" class="d-inline m-0"
-                                                  data-nama="{{ p.nama_produk }}"
-                                                  onsubmit="return confirm('Hapus produk ' + this.dataset.nama + '?');">
-                                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                                                <button type="submit" class="btn btn-sm btn-outline-danger">Hapus</button>
-                                            </form>
-                                        </td>
-                                    </tr>
-                                    {% endfor %}
-                                </tbody>
-                            </table>
-                        </div>
+                    <div class="col-6">
+                      <label class="form-label small fw-semibold"
+                        >Harga Modal (Rp)</label
+                      >
+                      <input
+                        type="number"
+                        name="harga_modal"
+                        class="form-control"
+                        required
+                      />
                     </div>
-                </div>
+                  </div>
+
+                  <!-- PILIH GAMBAR DARI STATIC ATAU UPLOAD BARU -->
+                  <div class="mb-2 p-2 rounded border bg-light">
+                    <label class="form-label small fw-semibold mb-1"
+                      >1. Pilih Gambar yang Sudah Ada (di
+                      <code>static/img/</code>)</label
+                    >
+                    <select
+                      name="gambar_lama"
+                      class="form-select form-select-sm mb-2"
+                    >
+                      <option value="">
+                        -- Pilih dari file yang tersimpan --
+                      </option>
+                      {% for img in daftar_gambar %}
+                      <option value="{{ img }}">{{ img }}</option>
+                      {% endfor %}
+                    </select>
+
+                    <label class="form-label small fw-semibold mb-1"
+                      >2. Atau Unggah Foto Baru (Otomatis Tersimpan ke
+                      <code>static/img/</code>)</label
+                    >
+                    <input
+                      type="file"
+                      name="gambar_baru"
+                      class="form-control form-control-sm"
+                      accept="image/*"
+                    />
+                    <div class="form-text" style="font-size: 11px">
+                      Jika mengunggah foto baru, foto tersebut otomatis dipakai
+                      & disimpan ke folder <code>static/img/</code>.
+                    </div>
+                  </div>
+
+                  <div class="mb-2">
+                    <label class="form-label small fw-semibold"
+                      >Deskripsi Singkat (Tampil di Kartu Menu)</label
+                    >
+                    <textarea
+                      name="deskripsi"
+                      class="form-control"
+                      rows="2"
+                      placeholder="Contoh: Perpaduan kopi susu creamy..."
+                      required
+                    ></textarea>
+                  </div>
+                  <div class="mb-2">
+                    <label class="form-label small fw-semibold"
+                      >Komposisi & Isian Detail (Tampil di Halaman/Card
+                      Detail)</label
+                    >
+                    <textarea
+                      name="komposisi"
+                      class="form-control"
+                      rows="3"
+                      placeholder="Contoh: Biji kopi pilihan, susu UHT full cream, gula aren organik..."
+                      required
+                    ></textarea>
+                  </div>
+                  <div class="form-check mb-3">
+                    <input
+                      class="form-check-input"
+                      type="checkbox"
+                      name="is_best_seller"
+                      id="bestCheck"
+                    />
+                    <label class="form-check-label small" for="bestCheck"
+                      >Tandai sebagai Best Seller</label
+                    >
+                  </div>
+                  <button type="submit" class="btn btn-success w-100 fw-bold">
+                    + Tambah Produk
+                  </button>
+                </form>
+              </div>
             </div>
-        </div>
-    </div>
-</div>
 
-<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
-</body>
+            <div class="col-lg-7">
+              <div class="card border-0 shadow-sm p-4">
+                <h5 class="fw-bold mb-3">Daftar Produk Aktif</h5>
+                <div class="table-responsive">
+                  <table class="table table-hover align-middle">
+                    <thead class="table-light">
+                      <tr>
+                        <th>Produk</th>
+                        <th>Kategori</th>
+                        <th>Harga Jual</th>
+                        <th>Modal</th>
+                        <th>Aksi</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {% for p in produk_list %}
+                      <tr>
+                        <td>
+                          <strong>{{ p.nama_produk }}</strong>
+                          {% if p.is_best_seller == 1 %}<span
+                            class="badge bg-dark ms-1"
+                            >Best Seller</span
+                          >{% endif %}
+                          <div class="small text-muted">{{ p.deskripsi }}</div>
+                        </td>
+                        <td>{{ p.kategori }}</td>
+                        <td>
+                          Rp {{ "{:,.0f}".format(p.harga_jual).replace(",", ".")
+                          }}
+                        </td>
+                        <td>
+                          Rp {{ "{:,.0f}".format(p.harga_modal).replace(",",
+                          ".") }}
+                        </td>
+                        <td>
+                          <form
+                            action="{{ url_for('hapus_produk', id_produk=p.id_produk) }}"
+                            method="POST"
+                            class="d-inline m-0"
+                            data-nama="{{ p.nama_produk }}"
+                            onsubmit="
+                              return confirm(
+                                'Hapus produk ' + this.dataset.nama + '?',
+                              );
+                            "
+                          >
+                            <input
+                              type="hidden"
+                              name="csrf_token"
+                              value="{{ csrf_token() }}"
+                            />
+                            <button
+                              type="submit"
+                              class="btn btn-sm btn-outline-danger"
+                            >
+                              Hapus
+                            </button>
+                          </form>
+                        </td>
+                      </tr>
+                      {% endfor %}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+  </body>
 </html>

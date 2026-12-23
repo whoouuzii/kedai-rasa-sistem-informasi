@@ -1,76 +1,170 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="id">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Daftar Akun - Kedai Rasa</title>
-    <link rel="icon" type="image/png" href="{{ url_for('static', filename='img/logo.jpg') }}">
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Daftar Akun - Kedai Teman Rasa</title>
+    <link
+      rel="icon"
+      type="image/png"
+      href="{{ url_for('static', filename='img/logo.jpg') }}"
+    />
+    <link
+      href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css"
+      rel="stylesheet"
+    />
     <style>
-        .btn-brown { background-color: #36281E; color: #fff; border: none; }
-        .btn-brown:hover:not(:disabled) { background-color: #4E3B2D; color: #fff; }
-        .btn-brown:disabled { background-color: #B8B0A8; color: #F5EFEA; cursor: not-allowed; }
+      .btn-brown {
+        background-color: #36281e;
+        color: #fff;
+        border: none;
+      }
+      .btn-brown:hover:not(:disabled) {
+        background-color: #4e3b2d;
+        color: #fff;
+      }
+      .btn-brown:disabled {
+        background-color: #b8b0a8;
+        color: #f5efea;
+        cursor: not-allowed;
+      }
     </style>
-</head>
-<body style="background-color: #FAF6F0; color: #2C211B;">
-<div class="container d-flex justify-content-center align-items-center min-vh-100 py-4">
-    <div class="card border-0 shadow-sm p-4" style="max-width: 440px; width: 100%; border-radius: 16px;">
+  </head>
+  <body style="background-color: #faf6f0; color: #2c211b">
+    <div
+      class="container d-flex justify-content-center align-items-center min-vh-100 py-4"
+    >
+      <div
+        class="card border-0 shadow-sm p-4"
+        style="max-width: 440px; width: 100%; border-radius: 16px"
+      >
         <div class="text-center mb-3">
-            <div class="mx-auto mb-2 d-flex align-items-center justify-content-center fw-bold text-white"
-                 style="width:48px; height:48px; background:#36281E; border-radius:10px; font-size:22px;">K</div>
-            <h4 class="fw-bold mb-0">Daftar Akun Pelanggan</h4>
-            <small class="text-muted">Buat akun untuk melakukan Pre-Order di Kedai Rasa</small>
+          <div
+            class="mx-auto mb-2 d-flex align-items-center justify-content-center fw-bold text-white"
+            style="
+              width: 48px;
+              height: 48px;
+              background: #36281e;
+              border-radius: 10px;
+              font-size: 22px;
+            "
+          >
+            K
+          </div>
+          <h4 class="fw-bold mb-0">Daftar Akun Pelanggan</h4>
+          <small class="text-muted"
+            >Buat akun untuk melakukan Pre-Order di Kedai Teman Rasa</small
+          >
         </div>
 
-        {% with messages = get_flashed_messages() %}
-          {% if messages %}
-            <div class="alert alert-warning py-2 small">{{ messages[0] }}</div>
-          {% endif %}
-        {% endwith %}
+        {% with messages = get_flashed_messages() %} {% if messages %}
+        <div class="alert alert-warning py-2 small">{{ messages[0] }}</div>
+        {% endif %} {% endwith %}
 
         <form method="POST" action="/register">
-            <div class="mb-2">
-                <label class="form-label small fw-semibold">Nama Lengkap <span class="text-danger">*</span></label>
-                <input type="text" name="nama_lengkap" class="form-control" placeholder="Contoh: Budi Santoso" required>
-            </div>
-            <div class="mb-2">
-                <label class="form-label small fw-semibold">Username <span class="text-danger">*</span></label>
-                <input type="text" name="username" class="form-control" placeholder="Buat username unik" required>
-            </div>
-            <div class="mb-2">
-                <label class="form-label small fw-semibold">Nomor Telepon (WhatsApp) <span class="text-danger">*</span></label>
-                <input type="text" name="no_telepon" class="form-control" placeholder="081234567890" required>
-            </div>
-            <div class="mb-3">
-                <label class="form-label small fw-semibold">Password <span class="text-danger">*</span></label>
-                <input type="password" id="regPassword" name="password" class="form-control" placeholder="Min. 8 karakter, 1 huruf kapital & 1 angka" required>
-                
-                <!-- BAR INDIKATOR KEAMANAN PASSWORD -->
-                <div class="progress mt-2" style="height: 6px; background-color: #E5DDD3;">
-                    <div id="regStrengthBar" class="progress-bar" style="width: 0%; transition: width 0.25s ease;"></div>
-                </div>
-                <div class="d-flex justify-content-between align-items-center mt-1">
-                    <small id="regStrengthLabel" class="fw-semibold text-muted" style="font-size: 11px;">Belum diisi</small>
-                    <small class="text-muted" style="font-size: 10.5px;">Min. 8 karakter, 1 Kapital, 1 Angka</small>
-                </div>
-            </div>
+          <div class="mb-2">
+            <label class="form-label small fw-semibold"
+              >Nama Lengkap <span class="text-danger">*</span></label
+            >
+            <input
+              type="text"
+              name="nama_lengkap"
+              class="form-control"
+              placeholder="Contoh: Budi Santoso"
+              required
+            />
+          </div>
+          <div class="mb-2">
+            <label class="form-label small fw-semibold"
+              >Username <span class="text-danger">*</span></label
+            >
+            <input
+              type="text"
+              name="username"
+              class="form-control"
+              placeholder="Buat username unik"
+              required
+            />
+          </div>
+          <div class="mb-2">
+            <label class="form-label small fw-semibold"
+              >Nomor Telepon (WhatsApp)
+              <span class="text-danger">*</span></label
+            >
+            <input
+              type="text"
+              name="no_telepon"
+              class="form-control"
+              placeholder="081234567890"
+              required
+            />
+          </div>
+          <div class="mb-3">
+            <label class="form-label small fw-semibold"
+              >Password <span class="text-danger">*</span></label
+            >
+            <input
+              type="password"
+              id="regPassword"
+              name="password"
+              class="form-control"
+              placeholder="Min. 8 karakter, 1 huruf kapital & 1 angka"
+              required
+            />
 
-            <button type="submit" id="btnDaftar" class="btn btn-brown w-100 py-2 fw-bold" disabled>Daftar Sekarang</button>
+            <!-- BAR INDIKATOR KEAMANAN PASSWORD -->
+            <div
+              class="progress mt-2"
+              style="height: 6px; background-color: #e5ddd3"
+            >
+              <div
+                id="regStrengthBar"
+                class="progress-bar"
+                style="width: 0%; transition: width 0.25s ease"
+              ></div>
+            </div>
+            <div class="d-flex justify-content-between align-items-center mt-1">
+              <small
+                id="regStrengthLabel"
+                class="fw-semibold text-muted"
+                style="font-size: 11px"
+                >Belum diisi</small
+              >
+              <small class="text-muted" style="font-size: 10.5px"
+                >Min. 8 karakter, 1 Kapital, 1 Angka</small
+              >
+            </div>
+          </div>
+
+          <button
+            type="submit"
+            id="btnDaftar"
+            class="btn btn-brown w-100 py-2 fw-bold"
+            disabled
+          >
+            Daftar Sekarang
+          </button>
         </form>
 
         <div class="text-center mt-3 small">
-            Sudah punya akun? <a href="/login" class="fw-bold text-decoration-none" style="color: #36281E;">Login di sini</a>
+          Sudah punya akun?
+          <a
+            href="/login"
+            class="fw-bold text-decoration-none"
+            style="color: #36281e"
+            >Login di sini</a
+          >
         </div>
+      </div>
     </div>
-</div>
 
-<script>
-    const regPassword = document.getElementById('regPassword');
-    const regStrengthBar = document.getElementById('regStrengthBar');
-    const regStrengthLabel = document.getElementById('regStrengthLabel');
-    const btnDaftar = document.getElementById('btnDaftar');
+    <script>
+      const regPassword = document.getElementById("regPassword");
+      const regStrengthBar = document.getElementById("regStrengthBar");
+      const regStrengthLabel = document.getElementById("regStrengthLabel");
+      const btnDaftar = document.getElementById("btnDaftar");
 
-    function evaluasiPassword(pw) {
+      function evaluasiPassword(pw) {
         const hasUpper = /[A-Z]/.test(pw);
         const hasLower = /[a-z]/.test(pw);
         const hasDigit = /[0-9]/.test(pw);
@@ -81,37 +175,74 @@
         const lolosSyaratWajib = minLen && hasUpper && hasDigit;
 
         if (!pw) {
-            return { persen: 0, warna: '', teks: 'Belum diisi', kelasTeks: 'text-muted', boleh: false };
+          return {
+            persen: 0,
+            warna: "",
+            teks: "Belum diisi",
+            kelasTeks: "text-muted",
+            boleh: false,
+          };
         }
 
         // Sangat Aman: min 8 karakter + 1 kapital + 1 angka + 1 simbol
         if (minLen && hasUpper && hasDigit && hasSymbol) {
-            return { persen: 100, warna: 'bg-success', teks: 'Sangat Aman', kelasTeks: 'text-success', boleh: lolosSyaratWajib };
+          return {
+            persen: 100,
+            warna: "bg-success",
+            teks: "Sangat Aman",
+            kelasTeks: "text-success",
+            boleh: lolosSyaratWajib,
+          };
         }
 
         // Aman: min 8 karakter + kombinasi (kapital+angka) atau (kapital+simbol) atau (angka+simbol)
-        if (minLen && ((hasUpper && hasDigit) || (hasUpper && hasSymbol) || (hasDigit && hasSymbol))) {
-            const catatan = lolosSyaratWajib ? 'Aman' : 'Aman (Tambahkan 1 huruf kapital & 1 angka untuk lanjut)';
-            return { persen: 75, warna: 'bg-primary', teks: catatan, kelasTeks: lolosSyaratWajib ? 'text-primary' : 'text-warning', boleh: lolosSyaratWajib };
+        if (
+          minLen &&
+          ((hasUpper && hasDigit) ||
+            (hasUpper && hasSymbol) ||
+            (hasDigit && hasSymbol))
+        ) {
+          const catatan = lolosSyaratWajib
+            ? "Aman"
+            : "Aman (Tambahkan 1 huruf kapital & 1 angka untuk lanjut)";
+          return {
+            persen: 75,
+            warna: "bg-primary",
+            teks: catatan,
+            kelasTeks: lolosSyaratWajib ? "text-primary" : "text-warning",
+            boleh: lolosSyaratWajib,
+          };
         }
 
         // Kurang Aman: huruf kecil + angka saja
         if (hasLower && hasDigit && !hasUpper && !hasSymbol) {
-            return { persen: 45, warna: 'bg-warning', teks: 'Kurang Aman (Wajib tambah 1 huruf kapital & min. 8 karakter)', kelasTeks: 'text-warning', boleh: false };
+          return {
+            persen: 45,
+            warna: "bg-warning",
+            teks: "Kurang Aman (Wajib tambah 1 huruf kapital & min. 8 karakter)",
+            kelasTeks: "text-warning",
+            boleh: false,
+          };
         }
 
         // Tidak Aman: huruf semua / angka semua / simbol semua / terlalu pendek
-        return { persen: 25, warna: 'bg-danger', teks: 'Tidak Aman (Gunakan min. 8 karakter, 1 kapital & 1 angka)', kelasTeks: 'text-danger', boleh: false };
-    }
+        return {
+          persen: 25,
+          warna: "bg-danger",
+          teks: "Tidak Aman (Gunakan min. 8 karakter, 1 kapital & 1 angka)",
+          kelasTeks: "text-danger",
+          boleh: false,
+        };
+      }
 
-    regPassword.addEventListener('input', function () {
+      regPassword.addEventListener("input", function () {
         const hasil = evaluasiPassword(this.value);
-        regStrengthBar.style.width = hasil.persen + '%';
-        regStrengthBar.className = 'progress-bar ' + hasil.warna;
+        regStrengthBar.style.width = hasil.persen + "%";
+        regStrengthBar.className = "progress-bar " + hasil.warna;
         regStrengthLabel.textContent = hasil.teks;
-        regStrengthLabel.className = 'fw-semibold ' + hasil.kelasTeks;
+        regStrengthLabel.className = "fw-semibold " + hasil.kelasTeks;
         btnDaftar.disabled = !hasil.boleh;
-    });
-</script>
-</body>
+      });
+    </script>
+  </body>
 </html>

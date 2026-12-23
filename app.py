@@ -167,7 +167,7 @@ def role_required(*roles):
                 flash("Silakan login terlebih dahulu untuk mengakses halaman tersebut.")
                 return redirect(url_for("login"))
             if session.get("role") not in roles:
-                flash("Akses ditolak! Halaman ini khusus untuk Admin Kedai Rasa.")
+                flash("Akses ditolak! Halaman ini khusus untuk Admin Kedai Teman Rasa.")
                 return redirect(url_for("index"))
             return fn(*args, **kwargs)
         return decorated_view
