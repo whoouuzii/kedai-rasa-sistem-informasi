@@ -381,13 +381,29 @@
                   required
                 />
               </div>
-              <button
-                type="submit"
-                class="btn text-white w-100 fw-bold"
-                style="background-color: #36281e"
-              >
-                Simpan Perubahan Jadwal PO
-              </button>
+              <div class="d-grid gap-2">
+                <button
+                  type="submit"
+                  name="aksi"
+                  value="update"
+                  class="btn text-white fw-bold"
+                  style="background-color: #36281e"
+                >
+                  Simpan Perubahan Batch Ini
+                </button>
+                <button
+                  type="submit"
+                  name="aksi"
+                  value="batch_baru"
+                  class="btn btn-outline-success fw-bold"
+                  onclick="return confirm('Buka batch PO baru? Batch lama akan diarsipkan (data pesanan & BI tetap aman) dan kuota slot dimulai ulang.');"
+                >
+                  + Buka sebagai Batch Baru
+                </button>
+              </div>
+              <div class="form-text mt-2" style="font-size: 11.5px">
+                Pakai <strong>Simpan Perubahan Batch Ini</strong> untuk mengubah jadwal/tanggal/kuota batch yang sedang berjalan, atau <strong>+ Buka sebagai Batch Baru</strong> saat ganti ke batch berikutnya.
+              </div>
             </form>
           </div>
         </div>

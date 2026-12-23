@@ -652,6 +652,11 @@ def update_status(id_pesanan):
 @app.route("/admin/update-po", methods=["POST"])
 @role_required("admin")
 def update_po():
+    if not validasi_csrf():
+        flash("Permintaan tidak valid atau sesi kedaluwarsa. Silakan muat ulang halaman.")
+        return redirect(url_for("admin_panel"))
+
+    aksi = request.form.get("aksi", "update").strip()
     nama_batch = request.form.get("nama_batch", "").strip()[:50]
     jadwal_kirim = request.form.get("jadwal_kirim", "").strip()[:50]
     tanggal_pengiriman = request.form.get("tanggal_pengiriman", "").strip()
@@ -675,13 +680,42 @@ def update_po():
         return redirect(url_for("admin_panel"))
 
     with engine_oltp.begin() as conn:
-        conn.execute(text("""
-            UPDATE batch_po
-            SET nama_batch = :nb, jadwal_kirim = :jk, tanggal_pengiriman = :tp, kuota_slot = :ks
-            WHERE status_aktif = 1
-        """), {"nb": nama_batch, "jk": jadwal_kirim, "tp": tanggal_pengiriman, "ks": kuota_slot})
+        batch_aktif = conn.execute(
+            text("SELECT id_batch, nama_batch FROM batch_po WHERE status_aktif = 1 LIMIT 1")
+        ).mappings().first()
 
-    flash("Jadwal PO, Tanggal Hari H & Kuota Slot berhasil diperbarui!")
+        if aksi == "batch_baru" or not batch_aktif:
+            if batch_aktif and nama_batch.lower() == (batch_aktif["nama_batch"] or "").lower():
+                flash("Gunakan nama batch yang berbeda untuk membuka batch baru.")
+                return redirect(url_for("admin_panel"))
+
+            conn.execute(text("UPDATE batch_po SET status_aktif = 0 WHERE status_aktif = 1"))
+            conn.execute(text("""
+                INSERT INTO batch_po (nama_batch, jadwal_kirim, tanggal_pengiriman, kuota_slot, status_aktif)
+                VALUES (:nb, :jk, :tp, :ks, 1)
+            """), {"nb": nama_batch, "jk": jadwal_kirim, "tp": tanggal_pengiriman, "ks": kuota_slot})
+            flash(f"Batch baru '{nama_batch}' berhasil dibuka! Data pesanan & BI batch lama tetap aman.")
+        else:
+            jumlah_pesanan = conn.execute(
+                text("SELECT COUNT(*) FROM pesanan WHERE id_batch = :idb"),
+                {"idb": batch_aktif["id_batch"]}
+            ).scalar() or 0
+
+            if nama_batch != batch_aktif["nama_batch"] and jumlah_pesanan > 0:
+                flash(
+                    f"Tidak dapat mengubah nama '{batch_aktif['nama_batch']}' karena sudah ada {jumlah_pesanan} pesanan di batch ini. "
+                    "Klik tombol '+ Buka sebagai Batch Baru' agar riwayat batch lama tidak berubah."
+                )
+                return redirect(url_for("admin_panel"))
+
+            conn.execute(text("""
+                UPDATE batch_po
+                SET nama_batch = :nb, jadwal_kirim = :jk, tanggal_pengiriman = :tp, kuota_slot = :ks
+                WHERE id_batch = :idb
+            """), {"nb": nama_batch, "jk": jadwal_kirim, "tp": tanggal_pengiriman, "ks": kuota_slot,
+                   "idb": batch_aktif["id_batch"]})
+            flash("Jadwal PO, Tanggal Hari H & Kuota Slot batch saat ini berhasil diperbarui!")
+
     return redirect(url_for("admin_panel"))
 
 
